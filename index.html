@@ -1200,6 +1200,16 @@ function queueAction(action, payload){
   return localId;
 }
 
+// Reporte un renommage sur les données déjà saisies (le script fait la même chose dans le Sheet).
+function renameInStore(rows, field, oldValue, newValue){
+  const ancien = String(oldValue == null ? '' : oldValue).trim();
+  const nouveau = String(newValue == null ? '' : newValue).trim();
+  if(!nouveau || nouveau === ancien) return;
+  (rows || []).forEach(r => { if(String(r[field] == null ? '' : r[field]).trim() === ancien) r[field] = nouveau; });
+}
+// « 3 transactions mises à jour »
+const txUpdatedText = (n) => `${n} transaction${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour`;
+
 // Reflète immédiatement une action dans les données affichées, sans attendre le serveur.
 function applyOptimistic(action, payload, localId){
   switch(action){
@@ -1233,6 +1243,8 @@ function applyOptimistic(action, payload, localId){
         c.LimiteMensuelle=Number(payload.limiteMensuelle||0); c.LimiteQuotidienne=Number(payload.limiteQuotidienne||0);
         c.EstDette=!!payload.estDette; c.TypeDette=payload.typeDette||c.TypeDette; c.MontantInitial=Number(payload.montantInitial||0);
         c.AfficherDashboard=!!payload.afficherDashboard; }
+      renameInStore(store.transactions, 'Categorie', payload.nom, payload.newNom);
+      renameInStore(store.sousCategories, 'Categorie', payload.nom, payload.newNom);
       break;
     }
     case 'deleteCategory':
@@ -1242,13 +1254,22 @@ function applyOptimistic(action, payload, localId){
       store.sousCategories.push({ Nom:payload.nom, Categorie:payload.categorie, Icone:payload.icone||'', _pending:true });
       break;
     case 'updateSousCategorie': {
-      const s = store.sousCategories.find(x=>x.Nom===payload.nom);
-      if(s){ if(payload.newNom) s.Nom=payload.newNom; s.Categorie=payload.categorie; s.Icone=payload.icone||s.Icone; }
+      // Une même sous-catégorie peut exister sous plusieurs catégories : on la repère aussi par sa catégorie d'origine.
+      const s = store.sousCategories.find(x=>x.Nom===payload.nom && (!payload.categorieOrigine || x.Categorie===payload.categorieOrigine));
+      if(s){
+        const ancienNom = s.Nom, ancienneCat = s.Categorie;
+        if(payload.newNom) s.Nom=payload.newNom; s.Categorie=payload.categorie||s.Categorie; s.Icone=payload.icone||s.Icone;
+        (store.transactions||[]).forEach(t => {
+          if(t.Categorie === ancienneCat && t.SousCategorie === ancienNom){ t.Categorie = s.Categorie; t.SousCategorie = s.Nom; }
+        });
+      }
       break;
     }
-    case 'deleteSousCategorie':
-      store.sousCategories = store.sousCategories.filter(x=>x.Nom!==payload.nom);
+    case 'deleteSousCategorie': {
+      const i = store.sousCategories.findIndex(x=>x.Nom===payload.nom && (!payload.categorie || x.Categorie===payload.categorie));
+      if(i !== -1) store.sousCategories.splice(i, 1);
       break;
+    }
     case 'addGoal':
       store.objectifs.push({ ID:localId, Nom:payload.nom, MontantCible:Number(payload.montantCible), MontantActuel:0,
         DateLimite:payload.dateLimite||'', Membre:payload.membre||'', Foyer:payload.foyer||'', _pending:true });
@@ -1272,6 +1293,18 @@ function applyOptimistic(action, payload, localId){
     case 'updateFoyer': {
       const f = store.foyers.find(x=>x.Nom===payload.nom);
       if(f){ if(payload.newNom) f.Nom=payload.newNom; if(payload.icone) f.Icone=payload.icone; }
+      renameInStore(store.transactions, 'Foyer', payload.nom, payload.newNom);
+      renameInStore(store.objectifs, 'Foyer', payload.nom, payload.newNom);
+      break;
+    }
+    case 'updateUser': {
+      const m = (store.membres||[]).find(x=>x.login===payload.login);
+      if(m){
+        renameInStore(store.transactions, 'Membre', m.nom, payload.nom);
+        renameInStore(store.objectifs, 'Membre', m.nom, payload.nom);
+        if(payload.nom) m.nom = String(payload.nom).trim();
+        if(payload.role) m.role = payload.role;
+      }
       break;
     }
     case 'deleteFoyer':
@@ -1889,6 +1922,12 @@ function populateSelectors(){
   const currentCat = catSel.value;
   catSel.innerHTML = store.categories.map(c => `<option value="${c.Nom}">${c.Icone||''} ${c.Nom}</option>`).join('') || '<option>Aucune catégorie</option>';
   if(store.categories.some(c => c.Nom === currentCat)) catSel.value = currentCat;
+  // Si un admin a renommé ce membre, la session prend le nouveau nom pour les prochaines saisies.
+  const moi = session && (store.membres || []).find(m => m.login === session.login);
+  if(moi && moi.nom && moi.nom !== session.nom){
+    session.nom = moi.nom;
+    try{ localStorage.setItem('budget_session', JSON.stringify(session)); } catch(e){ /* stockage indisponible : le nouveau nom reste en mémoire */ }
+  }
   const memSel = $('#tx-membre');
   if(roleOf() === 'admin' || roleOf() === 'superadmin'){
     memSel.innerHTML = store.membres.map(m => `<option value="${m.nom}">${m.nom}</option>`).join('');
@@ -2843,12 +2882,17 @@ function renderBudgets(){
       { key:'afficherDashboard', label:'Afficher le total sur le tableau de bord', type:'checkbox', value: c.AfficherDashboard === true || c.AfficherDashboard === 'true' },
       { key:'estSalaire', label:"C'est mon salaire (définit le début du mois)", type:'checkbox', value: c.EstSalaire === true || c.EstSalaire === 'true' }
     ], async (v) => {
+      const newNom = String(v.newNom || '').trim() || c.Nom;
+      const renomme = newNom !== c.Nom;
+      if(renomme && store.categories.some(x => x !== c && x.Nom === newNom)){ toast('Une catégorie porte déjà ce nom.'); return false; }
+      // Compté avant l'appel : en démo ou hors ligne, le renommage est appliqué tout de suite.
+      const nTx = renomme ? (store.transactions || []).filter(t => t.Categorie === c.Nom).length : 0;
       const data = await api('updateCategory', {
-        nom:c.Nom, newNom:v.newNom, icone:v.icone, limiteMensuelle:v.limiteMensuelle, limiteQuotidienne:v.limiteQuotidienne,
+        nom:c.Nom, newNom, icone:v.icone, limiteMensuelle:v.limiteMensuelle, limiteQuotidienne:v.limiteQuotidienne,
         estDette:v.estDette, typeDette:v.typeDette, montantInitial:v.montantInitial, afficherDashboard:v.afficherDashboard, estSalaire:v.estSalaire
       });
       if(data.success){
-        toast(v.newNom !== c.Nom ? 'Catégorie renommée, transactions mises à jour.' : 'Catégorie mise à jour.');
+        toast(renomme ? `Catégorie renommée — ${txUpdatedText(nTx)}.` : 'Catégorie mise à jour.');
         await loadData(); renderBudgets();
       } else logError('modification catégorie', new Error(data.message||'erreur'));
     });
@@ -2894,30 +2938,41 @@ function renderSousCategories(){
     <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px dashed var(--border);">
       <span>${s.Icone||''} <b>${s.Nom}</b> <span class="tag" style="margin-left:6px;">${s.Categorie}</span></span>
       <span>
-        <button class="row-del souscat-edit" data-nom="${s.Nom}" title="Modifier">${ICON_EDIT}</button>
-        <button class="row-del souscat-del" data-nom="${s.Nom}" title="Supprimer">${ICON_DEL}</button>
+        <button class="row-del souscat-edit" data-nom="${s.Nom}" data-cat="${reportEscape(s.Categorie)}" title="Modifier">${ICON_EDIT}</button>
+        <button class="row-del souscat-del" data-nom="${s.Nom}" data-cat="${reportEscape(s.Categorie)}" title="Supprimer">${ICON_DEL}</button>
       </span>
     </div>`).join('');
 
+  // Une même sous-catégorie peut exister sous plusieurs catégories : on la repère par son nom ET sa catégorie.
   $$('.souscat-edit').forEach(btn => btn.addEventListener('click', () => {
-    const s = store.sousCategories.find(x => x.Nom === btn.dataset.nom);
-    openGenericModal(`Modifier « ${s.Nom} »`, [
+    const s = store.sousCategories.find(x => x.Nom === btn.dataset.nom && x.Categorie === btn.dataset.cat);
+    if(!s) return;
+    openGenericModal(`Modifier « ${s.Nom} » (${s.Categorie})`, [
       { key:'newNom', label:'Nom', value:s.Nom },
       { key:'categorie', label:'Catégorie parente', type:'select', value:s.Categorie,
         options: store.categories.map(c => ({ value:c.Nom, label:`${c.Icone||''} ${c.Nom}` })) },
       { key:'icone', label:'Icône', type:'icon', value:s.Icone||'' }
     ], async (v) => {
-      const data = await api('updateSousCategorie', { nom:s.Nom, newNom:v.newNom, categorie:v.categorie, icone:v.icone });
+      const newNom = String(v.newNom || '').trim() || s.Nom;
+      const categorie = v.categorie || s.Categorie;
+      const change = newNom !== s.Nom || categorie !== s.Categorie;
+      if(change && store.sousCategories.some(x => x !== s && x.Nom === newNom && x.Categorie === categorie)){
+        toast(`La sous-catégorie « ${newNom} » existe déjà dans « ${categorie} ».`); return false;
+      }
+      // Compté avant l'appel : en démo ou hors ligne, la modification est appliquée tout de suite.
+      const nTx = change ? (store.transactions || []).filter(t => t.Categorie === s.Categorie && t.SousCategorie === s.Nom).length : 0;
+      const data = await api('updateSousCategorie', { nom:s.Nom, categorieOrigine:s.Categorie, newNom, categorie, icone:v.icone });
       if(data.success){
-        toast(v.newNom !== s.Nom ? 'Sous-catégorie renommée, transactions mises à jour.' : 'Sous-catégorie mise à jour.');
+        const n = Number.isFinite(data.transactionsModifiees) ? data.transactionsModifiees : nTx;
+        toast(change ? `Sous-catégorie modifiée — ${txUpdatedText(n)}.` : 'Sous-catégorie mise à jour.');
         await loadData(); renderSousCategories();
       } else logError('modification sous-catégorie', new Error(data.message||'erreur'));
     });
   }));
 
   $$('.souscat-del').forEach(btn => btn.addEventListener('click', async () => {
-    if(!confirm(`Supprimer la sous-catégorie « ${btn.dataset.nom} » ?`)) return;
-    const data = await api('deleteSousCategorie', { nom: btn.dataset.nom });
+    if(!confirm(`Supprimer la sous-catégorie « ${btn.dataset.nom} » de « ${btn.dataset.cat} » ? Les transactions déjà enregistrées ne seront pas supprimées.`)) return;
+    const data = await api('deleteSousCategorie', { nom: btn.dataset.nom, categorie: btn.dataset.cat });
     if(data.success){ toast('Sous-catégorie supprimée.'); await loadData(); renderSousCategories(); }
     else logError('suppression sous-catégorie', new Error(data.message||'erreur'));
   }));
@@ -3101,6 +3156,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'14/12/2026', motif:'Modifications reportées sur les transactions', description:"Renommer une catégorie, une sous-catégorie, un foyer ou un membre met à jour toutes les transactions déjà enregistrées (et les objectifs pour le foyer et le membre). Une sous-catégorie qui porte le même nom dans plusieurs catégories est maintenant modifiée ou supprimée seulement dans sa catégorie ; si on la déplace vers une autre catégorie, ses transactions suivent. Le nombre de transactions mises à jour est affiché, et un nom déjà utilisé est refusé.", version:'1.45' },
   { date:'14/12/2026', motif:'Contrôle des doublons', description:"Avant d'enregistrer une transaction (ajout ou modification), l'application vérifie qu'il n'en existe pas déjà une identique : même date, type, montant, catégorie, sous-catégorie, foyer et description (sans tenir compte des majuscules, des accents ni des espaces). Si c'est le cas, elle affiche la transaction existante et demande de confirmer. Le bouton « Ajouter » est aussi bloqué pendant l'enregistrement pour éviter un double ajout par double clic.", version:'1.44' },
   { date:'05/12/2026', motif:'Saisie à la chaîne', description:"Après l'ajout d'une transaction, le foyer, le commentaire « remis par / remis à » et la date de remise restent remplis, comme la date, le type, la catégorie et la sous-catégorie : il suffit de changer le montant et la description pour la saisie suivante.", version:'1.43' },
   { date:'28/11/2026', motif:'Texte libre, recherche et colonne Foyer', description:"La description et le commentaire restent du texte : une saisie comme « 8-10 » n'est plus transformée en date par Google Sheets, et les anciennes saisies converties retrouvent leur texte d'origine. Nouveau champ de recherche « Description contient… » dans l'historique, aussi appliqué au bilan imprimé. Nouvelle case « Imprimer la colonne Foyer » pour ajouter ou retirer la colonne Foyer du bilan imprimé (choix gardé sur l'appareil).", version:'1.42' },
@@ -3293,8 +3349,12 @@ function renderReglages(){
       { key:'role', label:'Rôle', type:'select', value:m.role, options:[{value:'membre',label:'Membre'},{value:'admin',label:'Admin'},{value:'superadmin',label:'SuperAdmin'}] },
       { key:'avatar', label:'Photo de profil (laisser vide pour ne pas changer)', type:'avatar', value:m.avatar||'' }
     ], async (v) => {
-      const data = await api('updateUser', { login:m.login, nom:v.nom, password:v.password, role:v.role, avatar:v.avatar });
-      if(data.success){ toast('Membre mis à jour.'); await loadData(); renderReglages(); }
+      const nom = String(v.nom || '').trim() || m.nom;
+      const renomme = nom !== m.nom;
+      // Compté avant l'appel : en démo ou hors ligne, le renommage est appliqué tout de suite.
+      const nTx = renomme ? (store.transactions || []).filter(t => t.Membre === m.nom).length : 0;
+      const data = await api('updateUser', { login:m.login, nom, password:v.password, role:v.role, avatar:v.avatar });
+      if(data.success){ toast(renomme ? `Membre renommé — ${txUpdatedText(nTx)}.` : 'Membre mis à jour.'); await loadData(); renderReglages(); }
       else logError('modification membre', new Error(data.message||'erreur'));
     });
   }));
@@ -3323,8 +3383,13 @@ function renderReglages(){
       { key:'newNom', label:'Nom', value:btn.dataset.nom },
       { key:'icone', label:'Icône', type:'icon', value: f ? (f.Icone||'🏡') : '🏡' }
     ], async (v) => {
-      const data = await api('updateFoyer', { nom: btn.dataset.nom, newNom: v.newNom, icone: v.icone });
-      if(data.success){ toast('Foyer mis à jour.'); await loadData(); renderReglages(); }
+      const newNom = String(v.newNom || '').trim() || btn.dataset.nom;
+      const renomme = newNom !== btn.dataset.nom;
+      if(renomme && (store.foyers || []).some(x => x.Nom === newNom)){ toast('Ce foyer existe déjà.'); return false; }
+      // Compté avant l'appel : en démo ou hors ligne, le renommage est appliqué tout de suite.
+      const nTx = renomme ? (store.transactions || []).filter(t => t.Foyer === btn.dataset.nom).length : 0;
+      const data = await api('updateFoyer', { nom: btn.dataset.nom, newNom, icone: v.icone });
+      if(data.success){ toast(renomme ? `Foyer renommé — ${txUpdatedText(nTx)}.` : 'Foyer mis à jour.'); await loadData(); renderReglages(); }
       else logError('modification foyer', new Error(data.message||'erreur'));
     });
   }));
