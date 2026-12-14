@@ -1137,6 +1137,28 @@ function remiseInfo(t){
   ].filter(Boolean).join(' · ');
 }
 
+// Doublon : même date, type, montant, catégorie, sous-catégorie, foyer et description
+// (sans tenir compte des majuscules, des accents ni des espaces en trop).
+const dupText = (s) => foldText(s).trim().replace(/\s+/g, ' ');
+const dupKey = (date, type, montant, categorie, sousCategorie, foyer, description) =>
+  [dateOnly(date), type, Number(montant), dupText(categorie), dupText(sousCategorie), dupText(foyer), dupText(description)].join('|');
+const txDupKey = (t) => dupKey(t.Date, t.Type, t.Montant, t.Categorie, t.SousCategorie, t.Foyer, t.Description);
+const formDupKey = (v) => dupKey(v.date, v.type, v.montant, v.categorie, v.sousCategorie, v.foyer, v.description);
+
+// Demande confirmation si une transaction identique existe déjà (ignoreId : la transaction en cours de modification).
+function confirmIfDuplicate(values, ignoreId){
+  const key = formDupKey(values);
+  const twin = (store.transactions || []).find(t => t.ID !== ignoreId && txDupKey(t) === key);
+  if(!twin) return true;
+  const detail = [
+    `${dateFr(twin.Date)} · ${twin.Type} · ${fmt(twin.Montant)} Ar`,
+    [twin.Categorie, twin.SousCategorie].filter(Boolean).join(' / ') + (twin.Foyer ? ` · ${twin.Foyer}` : ''),
+    twin.Description ? `« ${twin.Description} »` : '',
+    twin.Membre ? `Saisie par ${twin.Membre}${twin.Horodatage ? ` le ${stampFr(twin.Horodatage)}` : ''}` : '',
+  ].filter(Boolean).join('\n');
+  return confirm(`⚠️ Doublon possible : cette transaction existe déjà.\n\n${detail}\n\nEnregistrer quand même ?`);
+}
+
 function toast(msg){
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   setTimeout(()=>t.classList.remove('show'), 2400);
@@ -1765,7 +1787,8 @@ function openGenericModal(title, fields, onSave){
   freshBtn.addEventListener('click', async () => {
     const values = {};
     fields.forEach(f => values[f.key] = f.type === 'checkbox' ? $(`#gm-${f.key}`).checked : $(`#gm-${f.key}`).value);
-    await onSave(values);
+    // onSave renvoie false pour garder la fenêtre ouverte (ex. doublon refusé).
+    if(await onSave(values) === false) return;
     $('#generic-modal').classList.remove('show');
   });
 }
@@ -2285,6 +2308,11 @@ $('#tx-form').addEventListener('submit', async (e) => {
     montant: Number($('#tx-montant').value), description: $('#tx-desc').value,
     commentaire: $('#tx-commentaire').value.trim(), dateRemise: $('#tx-date-remise').value
   };
+  const submitBtn = e.submitter || $('#tx-form button[type="submit"]');
+  if(submitBtn.disabled) return;
+  if(!confirmIfDuplicate(payload)) return;
+  // Bouton bloqué pendant l'enregistrement : un double clic n'ajoute pas deux fois la même transaction.
+  submitBtn.disabled = true;
   try{
     const data = await api('addTransaction', payload);
     if(data && data.success){
@@ -2299,6 +2327,8 @@ $('#tx-form').addEventListener('submit', async (e) => {
     }
   } catch(err){
     logError("ajout transaction", err);
+  } finally {
+    submitBtn.disabled = false;
   }
 });
 
@@ -2680,6 +2710,8 @@ function renderTransactions(){
       { key:'commentaire', label:'Commentaire — remis par / remis à', value:t.Commentaire||'' },
       { key:'dateRemise', label:'Date de remise en main propre', type:'date', value:t.DateRemise ? dateOnly(t.DateRemise) : '' }
     ], async (v) => {
+      // Contrôle du doublon seulement si la modification touche les champs qui le définissent ; sinon la fenêtre reste ouverte.
+      if(formDupKey(v) !== txDupKey(t) && !confirmIfDuplicate(v, t.ID)) return false;
       const data = await api('updateTransaction', { id:t.ID, ...v });
       if(data.success){ toast('Transaction modifiée.'); await loadData(); }
       else logError('modification transaction', new Error(data.message||'erreur'));
@@ -3069,6 +3101,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'14/12/2026', motif:'Contrôle des doublons', description:"Avant d'enregistrer une transaction (ajout ou modification), l'application vérifie qu'il n'en existe pas déjà une identique : même date, type, montant, catégorie, sous-catégorie, foyer et description (sans tenir compte des majuscules, des accents ni des espaces). Si c'est le cas, elle affiche la transaction existante et demande de confirmer. Le bouton « Ajouter » est aussi bloqué pendant l'enregistrement pour éviter un double ajout par double clic.", version:'1.44' },
   { date:'05/12/2026', motif:'Saisie à la chaîne', description:"Après l'ajout d'une transaction, le foyer, le commentaire « remis par / remis à » et la date de remise restent remplis, comme la date, le type, la catégorie et la sous-catégorie : il suffit de changer le montant et la description pour la saisie suivante.", version:'1.43' },
   { date:'28/11/2026', motif:'Texte libre, recherche et colonne Foyer', description:"La description et le commentaire restent du texte : une saisie comme « 8-10 » n'est plus transformée en date par Google Sheets, et les anciennes saisies converties retrouvent leur texte d'origine. Nouveau champ de recherche « Description contient… » dans l'historique, aussi appliqué au bilan imprimé. Nouvelle case « Imprimer la colonne Foyer » pour ajouter ou retirer la colonne Foyer du bilan imprimé (choix gardé sur l'appareil).", version:'1.42' },
   { date:'23/11/2026', motif:'Remises par commentaire et date', description:"Le regroupement devient « Grouper par commentaire et date de remise » : au lieu du détail des transactions, une ligne par commentaire (remis par / remis à) et date de remise, avec le montant total. Ajout de deux listes déroulantes de filtre : par commentaire et par date de remise (les dates proposées suivent le commentaire choisi). Le bilan imprimé suit les filtres et le regroupement.", version:'1.41' },
