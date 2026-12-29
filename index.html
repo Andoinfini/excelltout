@@ -1234,8 +1234,15 @@ const READ_ACTIONS = ['login', 'getAll', 'checkSession', 'getPhotoRemise'];
 // Actions sur les photos : le script exige une session valide. Le jeton est ajouté au moment de l'envoi
 // (jamais gardé dans la file d'attente, où il serait périmé après une reconnexion).
 const PHOTO_ACTIONS = ['addPhotoRemise', 'getPhotoRemise', 'movePhotosRemise', 'deletePhotoRemise'];
-const withSession = (action, payload) => PHOTO_ACTIONS.includes(action) && session
-  ? { ...payload, login:session.login, token:session.token } : payload;
+// Le script refuse aussi toute autre modification sans session : elle voyage sous sessionLogin / sessionToken,
+// car « login » y désigne parfois le membre à modifier.
+const ACTIONS_SANS_AJOUT = ['login', 'logout', 'checkSession', 'getAll'];
+const withSession = (action, payload) => {
+  if(!session || isDemoMode || ACTIONS_SANS_AJOUT.includes(action)) return payload;
+  return PHOTO_ACTIONS.includes(action)
+    ? { ...payload, login:session.login, token:session.token }
+    : { ...payload, sessionLogin:session.login, sessionToken:session.token };
+};
 // Photos gardées sur l'appareil en attendant le réseau : limitées pour laisser de la place aux transactions.
 const MAX_PHOTOS_EN_ATTENTE = 8;
 const estPhotoEnAttente = (item, id) => item.action === 'addPhotoRemise' && (id === undefined || item.payload.id === id);
@@ -1433,6 +1440,7 @@ function applyOptimistic(action, payload, localId){
 }
 
 function applyPendingToStore(){
+  if(isDemoMode) return; // les saisies du compte normal ne concernent pas la démo
   pendingQueue.forEach(item => applyOptimistic(item.action, item.payload, item.localId));
 }
 
@@ -1452,6 +1460,8 @@ function updateOfflineBanner(){
   const text = $('#offline-banner-text');
   const syncBtn = $('#sync-btn');
   if(!banner || !text) return;
+  // En démo, les saisies en attente du compte normal ne s'affichent pas et ne partent pas.
+  if(isDemoMode && navigator.onLine){ banner.style.display = 'none'; return; }
   if(!navigator.onLine){
     banner.style.display = 'flex';
     banner.style.background = 'rgba(224,98,88,0.15)'; banner.style.color = 'var(--coral)'; banner.style.border = '1px solid rgba(224,98,88,0.4)';
@@ -1594,7 +1604,11 @@ async function sendQueuedItem(item, endpoint){
     ? await fetch(url)
     : await fetch(endpoint, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:item.action, ...payload}) });
   const json = await res.json();
-  if(!json || json.success === false || json.error) throw new Error(json && (json.message || json.error) || 'Échec de synchronisation');
+  if(!json || json.success === false || json.error){
+    const err = new Error(json && (json.message || json.error) || 'Échec de synchronisation');
+    err.sessionFermee = !!json && json.sessionValid === false;
+    throw err;
+  }
   return json;
 }
 
@@ -1604,7 +1618,8 @@ async function sendQueueFast(queue, endpoint, concurrency){
   async function worker(){
     while(cursor < queue.length){
       const index = cursor++;
-      try{ await sendQueuedItem(queue[index], endpoint); results[index] = true; } catch(e){ results[index] = false; }
+      try{ await sendQueuedItem(queue[index], endpoint); results[index] = true; }
+      catch(e){ results[index] = false; if(e.sessionFermee) results.sessionFermee = true; }
     }
   }
   await Promise.all(Array.from({length:Math.min(concurrency || 4, queue.length)}, () => worker()));
@@ -1625,7 +1640,7 @@ window.addEventListener('online', updateRadioBar);
 window.addEventListener('offline', updateRadioBar);
 
 async function syncPendingQueue(){
-  if(isSyncing || pendingQueue.length === 0 || !navigator.onLine || !API_URL) return;
+  if(isDemoMode || isSyncing || pendingQueue.length === 0 || !navigator.onLine || !API_URL) return;
   isSyncing = true;
   updateOfflineBanner();
   const queueSnapshot = [...pendingQueue];
@@ -1637,6 +1652,7 @@ async function syncPendingQueue(){
   saveQueue();
   isSyncing = false;
   updateOfflineBanner();
+  if(results.sessionFermee){ forceLogoutSessionConflict(); return; }
   if(syncedCount > 0){
     toast(`${syncedCount} modification(s) synchronisée(s) avec le Sheet.`);
     await loadData();
@@ -1732,11 +1748,12 @@ async function legacyApi(action, payload = {}){
   const sent = withSession(action, payload);
   const params = new URLSearchParams({ action, ...sent });
   const url = `${API_URL}?${params.toString()}`;
+  let data;
   try{
     const res = url.length < 1800
       ? await fetch(url)
       : await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action, ...sent }) });
-    return await res.json();
+    data = await res.json();
   } catch(err){
     if(isWrite){
       const localId = queueAction(action, payload);
@@ -1746,6 +1763,18 @@ async function legacyApi(action, payload = {}){
     }
     throw err;
   }
+  if(data && data.sessionValid === false && !ACTIONS_SANS_AJOUT.includes(action)){
+    // Session fermée (compte ouvert ailleurs) : la saisie est gardée sur l'appareil, à synchroniser après reconnexion.
+    // La déconnexion attend un instant, le temps que l'enregistrement en cours se termine.
+    const jeton = session && session.token;
+    setTimeout(() => { if(session && session.token === jeton) forceLogoutSessionConflict(); }, 800);
+    if(isWrite){
+      const localId = queueAction(action, payload);
+      applyOptimistic(action, payload, localId);
+      return { success:true, offline:true, id: localId };
+    }
+  }
+  return data;
 }
 
 // Envoie tout ce qui est en attente dans le store local de démo vers le vrai Sheet de démonstration.
@@ -1830,7 +1859,8 @@ function forceLogoutSessionConflict(){
   session = null;
   $('#app').classList.remove('visible');
   $('#login-screen').style.display = 'flex';
-  $('#login-error').textContent = 'Ce compte vient de se connecter sur un autre appareil. Reconnecte-toi si besoin.';
+  $('#login-error').textContent = 'Ce compte vient de se connecter sur un autre appareil. Reconnecte-toi si besoin.'
+    + (pendingQueue.length ? ` ${pendingQueue.length} modification(s) gardée(s) sur cet appareil : reconnecte-toi puis touche « Synchroniser ».` : '');
 }
 
 /* ---------- Config modal ---------- */
@@ -1958,6 +1988,7 @@ function updateRoleVisibility(){
    CHARGEMENT DES DONNÉES
 ============================================================ */
 async function loadData(){
+  if(!session) return; // session fermée entre-temps
   if(navigator.onLine) showLoadingOverlay();
   try{
     let data;
@@ -3110,6 +3141,7 @@ async function ajouterPhotos(files){
   const boutons = [$('#photo-camera-btn'), $('#photo-pick-btn')];
   const textes = boutons.map(b => b.textContent);
   boutons.forEach(b => { b.disabled = true; });
+  const membre = session ? session.nom : '';
   let ajoutees = 0, enAttente = 0, probleme = '';
   try{
     for(let i = 0; i < files.length; i++){
@@ -3119,7 +3151,7 @@ async function ajouterPhotos(files){
       try{ photo = await compressPhoto(files[i]); }
       catch(err){ probleme = `« ${files[i].name || 'Photo'} » n'est pas une image lisible.`; continue; }
       // L'identifiant est créé ici : si l'envoi est répété (réseau instable), le script reconnaît la photo et ne l'ajoute pas deux fois.
-      const payload = { id: uuid(), commentaire: ctx.commentaire, dateRemise: ctx.date, membre: session ? session.nom : '', photo };
+      const payload = { id: uuid(), commentaire: ctx.commentaire, dateRemise: ctx.date, membre, photo };
       try{
         const data = await api('addPhotoRemise', payload);
         if(!data || !data.success){
@@ -3603,6 +3635,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'29/12/2026', motif:'Données protégées par la connexion', description:"Les données ne peuvent plus être lues ni modifiées sans être connecté : le script Google vérifie la session à chaque demande. Si la session se ferme pendant une saisie (compte ouvert sur un autre appareil), la saisie est gardée sur l'appareil et s'envoie avec « Synchroniser » après reconnexion. En mode démo, les saisies en attente du compte normal ne sont plus affichées ni envoyées.", version:'1.47' },
   { date:'29/12/2026', motif:'Liste des commentaires et photos de remise', description:"Le champ « Commentaire — remis par / remis à » devient une liste déroulante : il propose tous les commentaires déjà saisis, filtrés pendant la frappe, et accepte toujours un nouveau texte (ajout et modification). Chaque remise (même commentaire et même date de remise) peut recevoir des photos de validation, prises avec l'appareil ou choisies dans la galerie : bouton 📷 dans le formulaire et sur chaque ligne de l'historique. Si le commentaire ou la date de remise de toutes ses transactions change, les photos suivent.", version:'1.46' },
   { date:'14/12/2026', motif:'Modifications reportées sur les transactions', description:"Renommer une catégorie, une sous-catégorie, un foyer ou un membre met à jour toutes les transactions déjà enregistrées (et les objectifs pour le foyer et le membre). Une sous-catégorie qui porte le même nom dans plusieurs catégories est maintenant modifiée ou supprimée seulement dans sa catégorie ; si on la déplace vers une autre catégorie, ses transactions suivent. Le nombre de transactions mises à jour est affiché, et un nom déjà utilisé est refusé.", version:'1.45' },
   { date:'14/12/2026', motif:'Contrôle des doublons', description:"Avant d'enregistrer une transaction (ajout ou modification), l'application vérifie qu'il n'en existe pas déjà une identique : même date, type, montant, catégorie, sous-catégorie, foyer et description (sans tenir compte des majuscules, des accents ni des espaces). Si c'est le cas, elle affiche la transaction existante et demande de confirmer. Le bouton « Ajouter » est aussi bloqué pendant l'enregistrement pour éviter un double ajout par double clic.", version:'1.44' },

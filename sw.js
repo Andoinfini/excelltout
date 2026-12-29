@@ -1,4 +1,4 @@
-const CACHE = 'excelltout-v22';
+const CACHE = 'excelltout-v23';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png'
