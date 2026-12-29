@@ -273,6 +273,13 @@
   #photo-viewer img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; }
   #photo-viewer button{ position:absolute; top:14px; right:14px; width:42px; height:42px; border:none; border-radius:50%; background:rgba(255,255,255,0.16); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; }
 
+  /* ---------- Choix des sous-totaux avant d'imprimer ---------- */
+  #print-choices{ overflow-y:auto; flex:1 1 auto; min-height:90px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); }
+  #print-choices label{ display:flex; align-items:center; gap:10px; margin:0; padding:9px 12px; border-bottom:1px solid var(--border); font-size:13px; color:var(--text); text-transform:none; letter-spacing:normal; cursor:pointer; }
+  #print-choices label:last-child{ border-bottom:none; }
+  #print-choices input{ width:17px; height:17px; margin:0; flex-shrink:0; accent-color:var(--gold); }
+  #print-choices span{ flex:1; min-width:0; overflow-wrap:anywhere; }
+  #print-choices small{ display:block; color:var(--muted); font-size:11.5px; margin-top:1px; }
   /* ---------- Bilan imprimé (rempli au moment d'imprimer, invisible à l'écran) ---------- */
   #print-report{ display:none; page:bilan; font-family:'Inter', sans-serif; font-size:9pt; color:#172033; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   @page bilan{
@@ -307,7 +314,7 @@
   #print-report .pr-section span{ font-size:8pt; color:#6B778C; }
   #print-report .pr-table{ width:100%; border-collapse:collapse; font-size:8.5pt; }
   #print-report .pr-table thead{ display:table-header-group; }
-  #print-report .pr-table tfoot{ display:table-row-group; }
+  #print-report .pr-table tfoot{ display:table-row-group; break-inside:avoid; }
   #print-report .pr-table tr{ break-inside:avoid; }
   #print-report .pr-table th{ background:#081B33; color:#fff; text-align:left; font-size:7.5pt; font-weight:600; letter-spacing:.06em; text-transform:uppercase; padding:6px 7px; border:none; }
   #print-report .pr-table td{ padding:5px 7px; border-bottom:1px solid #E8ECF2; vertical-align:top; color:#172033; }
@@ -319,6 +326,10 @@
   #print-report .pr-table .solde{ font-weight:600; }
   #print-report .pr-table .stamp{ white-space:nowrap; font-size:7.5pt; color:#8A94A6; }
   #print-report .pr-table tfoot td{ border-top:2px solid #081B33; border-bottom:none; background:#EEF4FC; font-weight:700; padding:7px; }
+  #print-report .pr-table tbody tr.pr-sub td{ background:#E3EDFB; border-top:1.5px solid #1878E0; border-bottom:1.5px solid #1878E0; font-weight:700; padding:6px 7px; color:#06336E; }
+  #print-report .pr-table tbody tr.pr-group td{ background:#fff; border-bottom:1px solid #8FA3C2; font-weight:700; color:#06336E; padding-top:11px; }
+  #print-report .pr-table tr.pr-sub{ break-before:avoid; }
+  #print-report .pr-table tr.pr-group{ break-after:avoid; }
   #print-report .pr-table .income, #print-report .pr-kpi.income strong{ color:#1F7A50; }
   #print-report .pr-table .expense, #print-report .pr-table .negative, #print-report .pr-kpi.expense strong{ color:#B8372E; }
   #print-report .zero{ color:#B4BCC8; }
@@ -326,7 +337,7 @@
   #print-report .pr-table .nowrap{ white-space:nowrap; }
   #print-report .pr-table .col-date{ width:16%; }
   #print-report .pr-table .col-montant{ width:20%; }
-  #print-report .pr-foot{ margin-top:12px; padding-top:7px; border-top:1px solid #E3E8EF; font-size:7.5pt; color:#8A94A6; text-align:right; }
+  #print-report .pr-table tfoot tr.pr-foot td{ background:none; border:none; padding:9px 0 0; font-size:7.5pt; font-weight:400; color:#8A94A6; text-align:right; }
 </style>
 </head>
 <body>
@@ -410,6 +421,34 @@
     <p id="pending-modal-sub" style="color:var(--muted); font-size:12.5px; margin:6px 0 14px;"></p>
     <div id="pending-modal-list" style="overflow-y:auto; flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:8px;"></div>
     <button class="btn btn-ghost btn-sm" type="button" id="pending-modal-close" style="margin-top:14px; flex-shrink:0;">Fermer</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="print-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="print-modal-title" style="display:flex; flex-direction:column; max-width:480px;">
+    <h3 id="print-modal-title" style="margin:0; flex-shrink:0;">Imprimer le bilan</h3>
+    <p id="print-modal-sub" style="color:var(--muted); font-size:12.5px; margin:6px 0 14px; flex-shrink:0;"></p>
+    <div class="field" style="flex-shrink:0;"><label for="print-mode">Sous-totaux</label><select id="print-mode"></select></div>
+    <div id="print-options" style="display:none; flex-direction:column; flex:1 1 auto; min-height:0;">
+      <div class="field" id="print-portee-field" style="flex-shrink:0;"><label for="print-portee">Chaque sous-total compte</label>
+        <select id="print-portee">
+          <option value="seul">Seulement cette date</option>
+          <option value="cumul">Tout depuis le sous-total précédent</option>
+        </select>
+      </div>
+      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; flex-shrink:0;">
+        <span id="print-count" aria-live="polite" style="flex:1 1 100px; font-size:12.5px; color:var(--muted);"></span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-ghost btn-sm" type="button" id="print-all">Tout cocher</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="print-none">Tout décocher</button>
+        </div>
+      </div>
+      <div id="print-choices"></div>
+    </div>
+    <div style="display:flex; gap:10px; margin-top:16px; flex-shrink:0;">
+      <button class="btn btn-ghost btn-sm" type="button" id="print-cancel">Annuler</button>
+      <button class="btn btn-sm" type="button" id="print-go" style="flex:1;">🖨️ Imprimer / PDF</button>
+    </div>
   </div>
 </div>
 
@@ -2543,7 +2582,7 @@ $('#tx-filter-reset').addEventListener('click', () => {
 });
 $('#tx-page-prev').addEventListener('click', () => { txCurrentPage = Math.max(1, txCurrentPage - 1); renderTransactions(); });
 $('#tx-page-next').addEventListener('click', () => { txCurrentPage++; renderTransactions(); });
-$('#tx-print-report').addEventListener('click', printTransactionReport);
+$('#tx-print-report').addEventListener('click', openPrintModal);
 
 function reportEscape(value){
   return String(value == null ? '' : value)
@@ -2671,21 +2710,159 @@ const groupSorters = {
 // Montant signé comme dans l'historique : +revenu, -dépense.
 const signedAmount = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${fmt(Math.abs(n))} Ar`;
 
-// Le bilan est imprimé depuis la page elle-même (et non une fenêtre séparée) :
-// fonctionne aussi dans l'application installée sur téléphone.
-function printTransactionReport(){
+// Mouvements à imprimer : lignes du bilan (mouvements, ou remises si la vue est regroupée), dans l'ordre d'impression.
+function getPrintSelection(){
   const { rows, filters } = getFilteredTransactions();
   if(filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo){
     toast('La date de début doit précéder la date de fin.');
-    return;
+    return null;
   }
   if(!rows.length){
     toast('Aucun mouvement à imprimer avec ces filtres.');
-    return;
+    return null;
   }
-
   const sorted = rows.slice().sort(byDateAsc);
   const grouped = $('#tx-group').value === 'remise';
+  const items = grouped ? groupByRemise(sorted).sort(groupSorters['date-asc']) : sorted;
+  return { filters, sorted, grouped, items };
+}
+
+/* ---------- Sous-totaux du bilan : par date, par remise ou par commentaire, aux choix cochés avant d'imprimer ---------- */
+const printPlural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+const sousTotauxText = (n) => `${n} sous-tota${n > 1 ? 'ux' : 'l'}`;
+const PRINT_MODES = {
+  detail: [['', 'Aucun sous-total'], ['date', 'Par date'], ['remise', 'Par commentaire et date de remise'], ['commentaire', 'Par commentaire (toutes dates de remise)']],
+  grouped: [['', 'Aucun sous-total'], ['date', 'Par date de remise'], ['commentaire', 'Par commentaire']],
+};
+// Choix gardés tant que l'application est ouverte, pour réimprimer sans tout recocher.
+const printChoice = { mode:'', portee:'seul', keys:{} };
+let printSelection = null;
+
+// Les groupes possibles pour un sous-total, dans l'ordre d'impression : { key, label, items, rows }.
+function printGroups({ items, grouped }, mode){
+  const labels = commentaireLabels(store.transactions || []);
+  const comOf = (x) => grouped ? x.com : commentaireKey(x);
+  const dateOf = (x) => grouped ? x.date : dateOnly(x.Date);
+  const remiseOf = (x) => x.DateRemise ? dateOnly(x.DateRemise) : '';
+  const map = new Map();
+  items.forEach(x => {
+    const com = comOf(x), date = mode === 'date' ? dateOf(x) : mode === 'remise' ? remiseOf(x) : '';
+    const key = mode === 'date' ? date : mode === 'remise' ? `${com}|${date}` : com;
+    if(!map.has(key)){
+      const nom = com === SANS_COMMENTAIRE ? 'Sans commentaire' : (labels[com] || com);
+      const label = mode === 'date' ? (date ? dateFr(date) : 'Sans date de remise')
+        : mode === 'remise' ? `${nom} · ${date ? `remis le ${dateFr(date)}` : 'sans date de remise'}` : nom;
+      map.set(key, { key, com, date, label, tri:nom, items:[], rows:[] });
+    }
+    const g = map.get(key);
+    g.items.push(x);
+    g.rows.push(...(grouped ? x.rows : [x]));
+  });
+  const parNom = (a,b) => (a.com === SANS_COMMENTAIRE) - (b.com === SANS_COMMENTAIRE) || a.tri.localeCompare(b.tri, 'fr', { sensitivity:'base' });
+  return [...map.values()].sort((a,b) => mode === 'commentaire' ? parNom(a,b)
+    : (!a.date) - (!b.date) || a.date.localeCompare(b.date) || (mode === 'remise' ? parNom(a,b) : 0));
+}
+
+// Suite des lignes à imprimer : { item }, { titre } ou { sousTotal, rows }.
+function printLines(selection, { mode, portee, keys }){
+  const simple = selection.items.map(item => ({ item }));
+  if(!mode) return simple;
+  const groups = printGroups(selection, mode);
+  const lines = [];
+  if(mode === 'date'){
+    // Les mouvements restent dans l'ordre des dates : on ajoute seulement les sous-totaux.
+    let cumul = [], precedent = null;
+    groups.forEach(g => {
+      lines.push(...g.items.map(item => ({ item })));
+      cumul.push(...g.rows);
+      if(!keys.has(g.key)) return;
+      const jusque = g.date ? `jusqu'au ${g.label}` : 'remises sans date comprises';
+      lines.push(portee === 'cumul'
+        ? { sousTotal: precedent ? `Sous-total après le ${precedent}, ${jusque}` : `Sous-total ${jusque}`, rows:cumul }
+        : { sousTotal: g.date ? `Sous-total du ${g.label}` : 'Sous-total des remises sans date', rows:g.rows });
+      cumul = []; precedent = g.label;
+    });
+    return lines;
+  }
+  // Par commentaire : chaque groupe coché est imprimé d'un seul tenant, le reste suit à la fin.
+  const choisis = groups.filter(g => keys.has(g.key));
+  const pris = new Set();
+  choisis.forEach(g => {
+    lines.push({ titre:g.label });
+    g.items.forEach(item => { pris.add(item); lines.push({ item }); });
+    lines.push({ sousTotal:`Sous-total — ${g.label}`, rows:g.rows });
+  });
+  const reste = simple.filter(l => !pris.has(l.item));
+  if(reste.length) lines.push({ titre: selection.grouped ? 'Autres remises' : 'Autres mouvements' }, ...reste);
+  return lines;
+}
+
+function closePrintModal(){ $('#print-modal').classList.remove('show'); printSelection = null; }
+function printKeys(){ return printChoice.keys[printChoice.mode] || (printChoice.keys[printChoice.mode] = new Set()); }
+function updatePrintCount(){
+  const n = $$('#print-choices input:checked').length;
+  $('#print-count').textContent = n ? sousTotauxText(n) : 'Coche où tu veux un sous-total';
+}
+function renderPrintChoices(){
+  const mode = printChoice.mode;
+  $('#print-options').style.display = mode ? 'flex' : 'none';
+  if(!mode) return;
+  $('#print-portee-field').style.display = mode === 'date' ? '' : 'none';
+  const keys = printKeys();
+  // Les plus récentes d'abord, comme dans l'historique ; les commentaires restent par ordre alphabétique.
+  const groups = printGroups(printSelection, mode);
+  if(mode !== 'commentaire') groups.reverse().sort((a,b) => (!a.date) - (!b.date));
+  $('#print-choices').innerHTML = groups.map((g, i) => `<label><input type="checkbox" data-i="${i}" ${keys.has(g.key) ? 'checked' : ''}><span>${reportEscape(g.label)}<small>${printPlural(g.rows.length, 'mouvement')} · ${signedAmount(txTotals(g.rows).solde)}</small></span></label>`).join('');
+  $$('#print-choices input').forEach(box => box.addEventListener('change', () => {
+    const key = groups[box.dataset.i].key;
+    if(box.checked) keys.add(key); else keys.delete(key);
+    updatePrintCount();
+  }));
+  $('#print-choices').scrollTop = 0;
+  updatePrintCount();
+}
+function openPrintModal(){
+  printSelection = getPrintSelection();
+  if(!printSelection) return;
+  const { sorted, grouped, items } = printSelection;
+  const modes = PRINT_MODES[grouped ? 'grouped' : 'detail'];
+  if(!modes.some(([v]) => v === printChoice.mode)) printChoice.mode = '';
+  $('#print-mode').innerHTML = modes.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('#print-mode').value = printChoice.mode;
+  $('#print-portee').value = printChoice.portee;
+  $('#print-modal-sub').textContent = `${printPlural(sorted.length, 'mouvement')}${grouped ? ` en ${printPlural(items.length, 'remise')}` : ''}, selon les filtres de l'historique.`;
+  renderPrintChoices();
+  $('#print-modal').classList.add('show');
+  $('#print-go').focus();
+}
+$('#print-mode').addEventListener('change', (e) => { printChoice.mode = e.target.value; renderPrintChoices(); });
+$('#print-portee').addEventListener('change', (e) => { printChoice.portee = e.target.value; });
+[['#print-all', true], ['#print-none', false]].forEach(([sel, on]) => $(sel).addEventListener('click', () => {
+  $$('#print-choices input').forEach(box => { if(box.checked !== on){ box.checked = on; box.dispatchEvent(new Event('change')); } });
+}));
+$('#print-cancel').addEventListener('click', closePrintModal);
+document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && $('#print-modal').classList.contains('show')) closePrintModal(); });
+$('#print-go').addEventListener('click', () => {
+  if(printChoice.mode && !$$('#print-choices input:checked').length){
+    toast('Coche au moins une ligne, ou choisis « Aucun sous-total ».');
+    return;
+  }
+  const options = { mode:printChoice.mode, portee:printChoice.portee, keys:new Set(printChoice.mode ? printKeys() : []) };
+  closePrintModal();
+  printTransactionReport(options);
+});
+
+// Le bilan est imprimé depuis la page elle-même (et non une fenêtre séparée) :
+// fonctionne aussi dans l'application installée sur téléphone.
+// Dans le même bloc que les totaux : le pied de page ne part jamais seul sur une page vide.
+const pied = (n) => `<tr class="pr-foot"><td colspan="${n}">Bilan généré depuis Excelltout — Budget familial</td></tr>`;
+
+function printTransactionReport(options = { mode:'' }){
+  const selection = getPrintSelection();
+  if(!selection) return;
+  const { filters, sorted, grouped } = selection;
+  const lines = printLines(selection, options);
+  const nSousTotaux = lines.filter(l => l.sousTotal).length;
   const { revenus, depenses, solde } = txTotals(sorted);
   const periodFrom = filters.dateFrom || dateOnly(sorted[0].Date);
   const periodTo = filters.dateTo || dateOnly(sorted[sorted.length - 1].Date);
@@ -2703,30 +2880,39 @@ function printTransactionReport(){
       : filters.dateRemise ? `Remis le ${dateFr(filters.dateRemise)}` : '',
     filters.description ? `Description contient « ${filters.description} »` : '',
     grouped ? 'Regroupé par commentaire et date de remise' : '',
+    nSousTotaux ? sousTotauxText(nSousTotaux) : '',
   ].filter(Boolean);
   const amount = (n, cls) => n ? `<span class="${cls}">${fmt(n)} Ar</span>` : '<span class="zero">0 Ar</span>';
-  const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  const plural = printPlural;
 
   let detail;
   if(grouped){
     // Vue regroupée : une ligne par commentaire et date de remise, sans le détail des mouvements.
-    const groups = groupByRemise(sorted).sort(groupSorters['date-asc']);
+    const groups = selection.items;
     const montantCls = (n) => n > 0 ? 'income' : n < 0 ? 'expense' : 'zero';
     detail = `
     <div class="pr-section"><h2>Remises en main propre</h2><span>Par commentaire et date de remise · ${plural(groups.length, 'ligne')}</span></div>
     <table class="pr-table">
       <thead><tr><th class="col-date">Date de remise</th><th>Commentaire — remis par / remis à</th><th class="num col-montant">Montant total</th></tr></thead>
-      <tbody>${groups.map(g => `<tr>
+      <tbody>${lines.map(({ item:g, titre, sousTotal, rows }) => titre ? `<tr class="pr-group"><td colspan="3">${reportEscape(titre)}</td></tr>`
+        : sousTotal ? `<tr class="pr-sub"><td colspan="2">${reportEscape(sousTotal)} · ${plural(rows.length, 'mouvement')}</td><td class="num">${signedAmount(txTotals(rows).solde)}</td></tr>`
+        : `<tr>
         <td class="date">${g.date ? dateFr(g.date) : '<span class="muted">—</span>'}</td>
         <td class="desc">${g.com === SANS_COMMENTAIRE ? '<span class="muted">Sans commentaire</span>' : reportEscape(g.label)}<div class="sub">${plural(g.rows.length, 'mouvement')}${photosDeRemise(g.com, g.date).length ? ` · ${plural(photosDeRemise(g.com, g.date).length, 'photo')} de validation` : ''}</div></td>
         <td class="num solde"><span class="${montantCls(g.montant)}">${signedAmount(g.montant)}</span></td>
       </tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="2">Total de la sélection</td><td class="num ${solde < 0 ? 'negative' : ''}">${signedAmount(solde)}</td></tr></tfoot>
+      <tfoot><tr><td colspan="2">Total de la sélection</td><td class="num ${solde < 0 ? 'negative' : ''}">${signedAmount(solde)}</td></tr>${pied(3)}</tfoot>
     </table>`;
   } else {
     const showFoyer = $('#tx-print-foyer').checked;
     let soldeCumulatif = 0;
-    const body = sorted.map(t => {
+    const nCols = showFoyer ? 5 : 4;
+    const body = lines.map(({ item:t, titre, sousTotal, rows }) => {
+      if(titre) return `<tr class="pr-group"><td colspan="${nCols + 4}">${reportEscape(titre)}</td></tr>`;
+      if(sousTotal){
+        const st = txTotals(rows);
+        return `<tr class="pr-sub"><td colspan="${nCols}">${reportEscape(sousTotal)} · ${plural(rows.length, 'mouvement')}</td><td class="num">${fmt(st.depenses)} Ar</td><td class="num">${fmt(st.revenus)} Ar</td><td class="num">${signedAmount(st.solde)}</td><td></td></tr>`;
+      }
       const montant = Number(t.Montant || 0);
       const isRevenu = t.Type === 'Revenu';
       soldeCumulatif += isRevenu ? montant : -montant;
@@ -2743,11 +2929,11 @@ function printTransactionReport(){
       </tr>`;
     }).join('');
     detail = `
-    <div class="pr-section"><h2>Détail des mouvements</h2><span>Du plus ancien au plus récent · solde cumulé à partir de zéro</span></div>
+    <div class="pr-section"><h2>Détail des mouvements</h2><span>${options.mode && options.mode !== 'date' ? 'Remises choisies d\'abord · solde cumulé dans l\'ordre imprimé' : 'Du plus ancien au plus récent · solde cumulé à partir de zéro'}</span></div>
     <table class="pr-table">
       <thead><tr><th>Date</th>${showFoyer ? '<th>Foyer</th>' : ''}<th>Catégorie</th><th>Sous-catégorie</th><th>Description</th><th class="num">Dépense</th><th class="num">Revenu</th><th class="num">Solde</th><th>Date d'intégration</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="${showFoyer ? 5 : 4}">Totaux de la période</td><td class="num expense">${fmt(depenses)} Ar</td><td class="num income">${fmt(revenus)} Ar</td><td class="num ${solde < 0 ? 'negative' : ''}">${fmt(solde)} Ar</td><td></td></tr></tfoot>
+      <tfoot><tr><td colspan="${nCols}">Totaux de la période</td><td class="num expense">${fmt(depenses)} Ar</td><td class="num income">${fmt(revenus)} Ar</td><td class="num ${solde < 0 ? 'negative' : ''}">${fmt(solde)} Ar</td><td></td></tr>${pied(nCols + 4)}</tfoot>
     </table>`;
   }
 
@@ -2772,8 +2958,7 @@ function printTransactionReport(){
       <div class="pr-kpi expense"><span>Total dépenses</span><strong>${fmt(depenses)} Ar</strong></div>
       <div class="pr-kpi ${solde < 0 ? 'expense' : 'balance'}"><span>Solde final</span><strong>${fmt(solde)} Ar</strong></div>
     </section>
-    ${detail}
-    <footer class="pr-foot">Bilan généré depuis Excelltout — Budget familial</footer>`;
+    ${detail}`;
 
   // Le titre de la page devient le nom proposé pour le fichier PDF.
   const previousTitle = document.title;
@@ -3663,6 +3848,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'29/12/2026', motif:'Sous-totaux dans le bilan imprimé', description:"« Imprimer / PDF » ouvre une fenêtre où l'on choisit les sous-totaux : aucun, par date, par commentaire et date de remise, ou par commentaire. On coche ensuite les dates ou les remises voulues. Par date, le sous-total peut compter cette date seulement ou tout depuis le sous-total précédent. Par commentaire, les mouvements de chaque remise cochée sont imprimés ensemble, suivis de leur sous-total.", version:'1.49' },
   { date:'29/12/2026', motif:'Coller une capture d\'écran', description:"Dans la fenêtre des photos d'une remise, on peut maintenant coller une capture d'écran ou une photo copiée : Ctrl + V sur ordinateur, ou le bouton « Coller une capture » (aussi sur téléphone). L'image est réduite et enregistrée comme les autres photos.", version:'1.48' },
   { date:'29/12/2026', motif:'Données protégées par la connexion', description:"Les données ne peuvent plus être lues ni modifiées sans être connecté : le script Google vérifie la session à chaque demande. Si la session se ferme pendant une saisie (compte ouvert sur un autre appareil), la saisie est gardée sur l'appareil et s'envoie avec « Synchroniser » après reconnexion. En mode démo, les saisies en attente du compte normal ne sont plus affichées ni envoyées.", version:'1.47' },
   { date:'29/12/2026', motif:'Liste des commentaires et photos de remise', description:"Le champ « Commentaire — remis par / remis à » devient une liste déroulante : il propose tous les commentaires déjà saisis, filtrés pendant la frappe, et accepte toujours un nouveau texte (ajout et modification). Chaque remise (même commentaire et même date de remise) peut recevoir des photos de validation, prises avec l'appareil ou choisies dans la galerie : bouton 📷 dans le formulaire et sur chaque ligne de l'historique. Si le commentaire ou la date de remise de toutes ses transactions change, les photos suivent.", version:'1.46' },
