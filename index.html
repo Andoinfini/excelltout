@@ -255,7 +255,7 @@
   .tx-photos{ display:inline-flex; align-items:center; gap:5px; margin-top:5px; padding:4px 10px; border-radius:20px; border:1px dashed var(--border); background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
   .tx-photos:hover{ color:var(--text); border-color:var(--gold); }
   .tx-photos.has{ border-style:solid; border-color:rgba(87,185,138,0.45); background:rgba(87,185,138,0.12); color:var(--green); }
-  #photos-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:12px; overflow-y:auto; flex:1 1 auto; min-height:0; }
+  #photos-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); grid-auto-rows:max-content; gap:12px; overflow-y:auto; flex:1 1 auto; min-height:0; }
   .photo-tile{ position:relative; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--surface-2); }
   .photo-open{ display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:4/3; padding:8px; border:none; background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
   .photo-open.loaded{ padding:0; }
@@ -267,7 +267,7 @@
   .photo-del .svg-ic{ width:14px; height:14px; }
   #photos-modal{ z-index:300; }
   #photo-camera-btn{ display:none; }
-  @media (pointer:coarse){ #photo-camera-btn{ display:inline-block; } }
+  @media (pointer:coarse){ #photo-camera-btn{ display:inline-block; } #photo-paste-hint{ display:none; } }
   #photo-viewer{ display:none; position:fixed; inset:0; z-index:450; align-items:center; justify-content:center; padding:16px; background:rgba(3,9,18,0.94); cursor:zoom-out; }
   #photo-viewer.show{ display:flex; }
   #photo-viewer img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; }
@@ -419,9 +419,11 @@
     <p id="photos-modal-sub" style="color:var(--muted); font-size:12.5px; margin:6px 0 14px; flex-shrink:0;"></p>
     <div id="photos-grid"></div>
     <div class="empty-state" id="photos-empty" style="display:none; padding:22px 12px;"><div class="ic">📷</div>Aucune photo pour cette remise.<br>Ajoute par exemple le reçu signé ou la remise de l'argent.</div>
+    <p id="photo-paste-hint" style="color:var(--muted); font-size:12px; margin:12px 0 0; flex-shrink:0;">Capture d'écran ou photo copiée : colle-la ici avec Ctrl + V.</p>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; flex-shrink:0;">
       <button class="btn btn-sm" type="button" id="photo-camera-btn">📷 Prendre une photo</button>
       <button class="btn btn-sm" type="button" id="photo-pick-btn">🖼️ Choisir des photos</button>
+      <button class="btn btn-sm" type="button" id="photo-paste-btn">📋 Coller une capture</button>
       <button class="btn btn-ghost btn-sm" type="button" id="photos-modal-close" style="margin-left:auto;">Fermer</button>
     </div>
     <input type="file" id="photo-camera-input" accept="image/*" capture="environment" hidden>
@@ -3127,7 +3129,7 @@ document.addEventListener('keydown', (e) => {
 // Réduit la photo jusqu'à la taille acceptée, en gardant un reçu lisible.
 async function compressPhoto(file){
   for(const [size, quality] of [[1400,0.72],[1280,0.6],[1100,0.55],[950,0.5],[800,0.45],[640,0.4]]){
-    const url = await resizeImage(file, size, quality);
+    const url = await resizeImage(file, size, quality, '#fff');
     if(url.length <= PHOTO_MAX_CARACTERES) return url;
   }
   throw new Error('photo trop lourde');
@@ -3138,7 +3140,7 @@ async function ajouterPhotos(files){
   if(!files.length || !photosCtx || photosEnCours) return;
   const ctx = photosCtx;
   photosEnCours = true;
-  const boutons = [$('#photo-camera-btn'), $('#photo-pick-btn')];
+  const boutons = [$('#photo-camera-btn'), $('#photo-pick-btn'), $('#photo-paste-btn')];
   const textes = boutons.map(b => b.textContent);
   boutons.forEach(b => { b.disabled = true; });
   const membre = session ? session.nom : '';
@@ -3191,6 +3193,32 @@ async function ajouterPhotos(files){
     e.target.value = '';
     ajouterPhotos(files);
   });
+});
+
+// Coller une capture d'écran ou une photo copiée : Ctrl + V dans la fenêtre des photos, ou le bouton (utile sur téléphone).
+function collerPhotos(files){
+  if(photosEnCours){ toast('Une photo est déjà en cours d\'envoi, recolle dans un instant.'); return; }
+  if(!files.length){ toast('Aucune image à coller : fais une capture d\'écran ou copie une photo d\'abord.'); return; }
+  ajouterPhotos(files);
+}
+document.addEventListener('paste', (e) => {
+  if(!photosCtx || !e.clipboardData) return;
+  e.preventDefault();
+  collerPhotos([...e.clipboardData.files].filter(f => f.type.startsWith('image/')));
+});
+if(!(navigator.clipboard && navigator.clipboard.read)) $('#photo-paste-btn').style.display = 'none';
+$('#photo-paste-btn').addEventListener('click', async () => {
+  const files = [];
+  try{
+    for(const item of await navigator.clipboard.read()){
+      const type = item.types.find(t => t.startsWith('image/'));
+      if(type) files.push(new File([await item.getType(type)], 'Capture', { type }));
+    }
+  } catch(err){
+    toast(err.name === 'NotAllowedError' ? 'Le navigateur n\'a pas donné accès à l\'image copiée : autorise-le, ou colle avec Ctrl + V.' : 'Impossible de lire l\'image copiée.');
+    return;
+  }
+  collerPhotos(files);
 });
 
 async function supprimerPhoto(id){
@@ -3635,6 +3663,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'29/12/2026', motif:'Coller une capture d\'écran', description:"Dans la fenêtre des photos d'une remise, on peut maintenant coller une capture d'écran ou une photo copiée : Ctrl + V sur ordinateur, ou le bouton « Coller une capture » (aussi sur téléphone). L'image est réduite et enregistrée comme les autres photos.", version:'1.48' },
   { date:'29/12/2026', motif:'Données protégées par la connexion', description:"Les données ne peuvent plus être lues ni modifiées sans être connecté : le script Google vérifie la session à chaque demande. Si la session se ferme pendant une saisie (compte ouvert sur un autre appareil), la saisie est gardée sur l'appareil et s'envoie avec « Synchroniser » après reconnexion. En mode démo, les saisies en attente du compte normal ne sont plus affichées ni envoyées.", version:'1.47' },
   { date:'29/12/2026', motif:'Liste des commentaires et photos de remise', description:"Le champ « Commentaire — remis par / remis à » devient une liste déroulante : il propose tous les commentaires déjà saisis, filtrés pendant la frappe, et accepte toujours un nouveau texte (ajout et modification). Chaque remise (même commentaire et même date de remise) peut recevoir des photos de validation, prises avec l'appareil ou choisies dans la galerie : bouton 📷 dans le formulaire et sur chaque ligne de l'historique. Si le commentaire ou la date de remise de toutes ses transactions change, les photos suivent.", version:'1.46' },
   { date:'14/12/2026', motif:'Modifications reportées sur les transactions', description:"Renommer une catégorie, une sous-catégorie, un foyer ou un membre met à jour toutes les transactions déjà enregistrées (et les objectifs pour le foyer et le membre). Une sous-catégorie qui porte le même nom dans plusieurs catégories est maintenant modifiée ou supprimée seulement dans sa catégorie ; si on la déplace vers une autre catégorie, ses transactions suivent. Le nombre de transactions mises à jour est affiché, et un nom déjà utilisé est refusé.", version:'1.45' },
@@ -4046,7 +4075,7 @@ function applyLogo(){
   });
 }
 
-function resizeImage(file, maxSize = 200, quality = 0.82){
+function resizeImage(file, maxSize = 200, quality = 0.82, fond = ''){
   return new Promise((resolve, reject) => {
     const img = new Image();
     const reader = new FileReader();
@@ -4056,7 +4085,9 @@ function resizeImage(file, maxSize = 200, quality = 0.82){
       if(width > height){ if(width > maxSize){ height *= maxSize/width; width = maxSize; } }
       else { if(height > maxSize){ width *= maxSize/height; height = maxSize; } }
       canvas.width = width; canvas.height = height;
-      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      const ctx = canvas.getContext('2d');
+      if(fond){ ctx.fillStyle = fond; ctx.fillRect(0, 0, width, height); } // sans cela, une zone transparente devient noire
+      ctx.drawImage(img, 0, 0, width, height);
       resolve(canvas.toDataURL('image/jpeg', quality));
     }; img.onerror = reject; img.src = reader.result; };
     reader.onerror = reject;
