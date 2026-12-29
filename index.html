@@ -233,6 +233,46 @@
   #tx-table .tx-sub{ font-size:11.5px; color:var(--muted); margin-top:3px; }
   #tx-table .tx-none{ color:var(--muted); }
 
+  /* ---------- Champ texte avec liste déroulante (commentaires déjà saisis) ---------- */
+  .combo{ position:relative; }
+  .combo-box{ position:relative; }
+  .field .combo-box input{ padding-right:46px; }
+  .combo-btn{ position:absolute; top:0; right:0; width:42px; height:100%; display:flex; align-items:center; justify-content:center; background:none; border:none; color:var(--muted); cursor:pointer; }
+  .combo-btn:hover, .combo.open .combo-btn{ color:var(--text); }
+  .combo-btn .svg-ic{ width:16px; height:16px; transition:transform .15s; }
+  .combo.open .combo-btn .svg-ic{ transform:rotate(180deg); }
+  .combo-list{ display:none; position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:70; max-height:250px; overflow-y:auto; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; box-shadow:0 12px 28px rgba(0,0,0,0.35); }
+  .combo.open .combo-list{ display:block; }
+  .combo-opt{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:11px 13px; font-size:14px; color:var(--text); cursor:pointer; overflow-wrap:anywhere; }
+  .combo-opt:hover, .combo-opt.active{ background:rgba(24,120,224,0.28); }
+  .combo-opt[aria-selected="true"]{ font-weight:600; }
+  .combo-opt small, .combo-note{ color:var(--muted); font-size:11.5px; font-weight:400; }
+  .combo-opt small{ white-space:nowrap; }
+  .combo-note{ padding:10px 13px; }
+  .modal .combo-list{ position:static; margin-top:6px; max-height:200px; box-shadow:none; }
+
+  /* ---------- Photos des remises ---------- */
+  .tx-photos{ display:inline-flex; align-items:center; gap:5px; margin-top:5px; padding:4px 10px; border-radius:20px; border:1px dashed var(--border); background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
+  .tx-photos:hover{ color:var(--text); border-color:var(--gold); }
+  .tx-photos.has{ border-style:solid; border-color:rgba(87,185,138,0.45); background:rgba(87,185,138,0.12); color:var(--green); }
+  #photos-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:12px; overflow-y:auto; flex:1 1 auto; min-height:0; }
+  .photo-tile{ position:relative; border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--surface-2); }
+  .photo-open{ display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:4/3; padding:8px; border:none; background:none; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
+  .photo-open.loaded{ padding:0; }
+  .photo-open img{ width:100%; height:100%; object-fit:contain; display:block; background:#061120; }
+  .photo-meta{ padding:7px 9px; font-size:11px; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+  .photo-meta b{ display:block; color:var(--text); font-weight:600; font-size:12px; }
+  .photo-del{ position:absolute; top:6px; right:6px; width:30px; height:30px; display:flex; align-items:center; justify-content:center; border:none; border-radius:50%; background:rgba(6,17,32,0.72); color:#fff; cursor:pointer; }
+  .photo-del:hover{ background:var(--coral); }
+  .photo-del .svg-ic{ width:14px; height:14px; }
+  #photos-modal{ z-index:300; }
+  #photo-camera-btn{ display:none; }
+  @media (pointer:coarse){ #photo-camera-btn{ display:inline-block; } }
+  #photo-viewer{ display:none; position:fixed; inset:0; z-index:450; align-items:center; justify-content:center; padding:16px; background:rgba(3,9,18,0.94); cursor:zoom-out; }
+  #photo-viewer.show{ display:flex; }
+  #photo-viewer img{ max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; }
+  #photo-viewer button{ position:absolute; top:14px; right:14px; width:42px; height:42px; border:none; border-radius:50%; background:rgba(255,255,255,0.16); color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+
   /* ---------- Bilan imprimé (rempli au moment d'imprimer, invisible à l'écran) ---------- */
   #print-report{ display:none; page:bilan; font-family:'Inter', sans-serif; font-size:9pt; color:#172033; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   @page bilan{
@@ -371,6 +411,27 @@
     <div id="pending-modal-list" style="overflow-y:auto; flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:8px;"></div>
     <button class="btn btn-ghost btn-sm" type="button" id="pending-modal-close" style="margin-top:14px; flex-shrink:0;">Fermer</button>
   </div>
+</div>
+
+<div class="modal-backdrop" id="photos-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="photos-modal-title" style="display:flex; flex-direction:column; max-width:560px;">
+    <h3 id="photos-modal-title" style="margin:0; flex-shrink:0; overflow-wrap:anywhere;">Photos</h3>
+    <p id="photos-modal-sub" style="color:var(--muted); font-size:12.5px; margin:6px 0 14px; flex-shrink:0;"></p>
+    <div id="photos-grid"></div>
+    <div class="empty-state" id="photos-empty" style="display:none; padding:22px 12px;"><div class="ic">📷</div>Aucune photo pour cette remise.<br>Ajoute par exemple le reçu signé ou la remise de l'argent.</div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; flex-shrink:0;">
+      <button class="btn btn-sm" type="button" id="photo-camera-btn">📷 Prendre une photo</button>
+      <button class="btn btn-sm" type="button" id="photo-pick-btn">🖼️ Choisir des photos</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="photos-modal-close" style="margin-left:auto;">Fermer</button>
+    </div>
+    <input type="file" id="photo-camera-input" accept="image/*" capture="environment" hidden>
+    <input type="file" id="photo-pick-input" accept="image/*" multiple hidden>
+  </div>
+</div>
+
+<div id="photo-viewer" role="dialog" aria-modal="true" aria-label="Photo agrandie">
+  <img alt="Photo de la remise">
+  <button type="button" aria-label="Fermer la photo"><svg class="svg-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 </div>
 
 <div class="modal-backdrop" id="profile-modal">
@@ -584,8 +645,9 @@
             <div class="field" style="margin:0;"><label>Montant (Ar)</label><input type="number" id="tx-montant" min="0" step="1" required></div>
           </div>
           <div class="form-row">
-            <div class="field" style="margin:0; grid-column:span 2;"><label>Commentaire — remis par / remis à</label><input type="text" id="tx-commentaire" placeholder="Ex : remis par Rakoto à Rabe"></div>
+            <div class="field" style="margin:0; grid-column:span 2;"><label for="tx-commentaire">Commentaire — remis par / remis à</label><input type="text" id="tx-commentaire" placeholder="Choisir dans la liste ou écrire"></div>
             <div class="field" style="margin:0;"><label>Date de remise en main propre</label><input type="date" id="tx-date-remise"></div>
+            <button class="btn btn-ghost" type="button" id="tx-photos-btn" title="Photos de validation de cette remise">📷 Photos</button>
           </div>
           <div class="form-row">
             <div class="field" style="margin:0;"><label>Objectif d'épargne lié</label><select id="tx-objectif"><option value="">Aucun</option></select></div>
@@ -811,6 +873,7 @@
             <li>Gestion de plusieurs foyers, avec filtres dédiés</li>
             <li>Solde reporté d'un mois sur l'autre, comme un vrai compte</li>
             <li>Filtres par date, catégorie, foyer et tri dans l'historique</li>
+            <li>Photos de validation pour chaque remise en main propre (remis par / remis à)</li>
             <li>Alerte automatique par email en cas de dépassement de budget</li>
           </ul>
         </div>
@@ -1167,7 +1230,15 @@ function toast(msg){
 /* ============================================================
    MODE HORS LIGNE — file d'attente locale + cache + synchronisation
 ============================================================ */
-const READ_ACTIONS = ['login', 'getAll', 'checkSession'];
+const READ_ACTIONS = ['login', 'getAll', 'checkSession', 'getPhotoRemise'];
+// Actions sur les photos : le script exige une session valide. Le jeton est ajouté au moment de l'envoi
+// (jamais gardé dans la file d'attente, où il serait périmé après une reconnexion).
+const PHOTO_ACTIONS = ['addPhotoRemise', 'getPhotoRemise', 'movePhotosRemise', 'deletePhotoRemise'];
+const withSession = (action, payload) => PHOTO_ACTIONS.includes(action) && session
+  ? { ...payload, login:session.login, token:session.token } : payload;
+// Photos gardées sur l'appareil en attendant le réseau : limitées pour laisser de la place aux transactions.
+const MAX_PHOTOS_EN_ATTENTE = 8;
+const estPhotoEnAttente = (item, id) => item.action === 'addPhotoRemise' && (id === undefined || item.payload.id === id);
 let pendingQueue = JSON.parse(localStorage.getItem('budget_pending_queue') || '[]');
 let isSyncing = false;
 let demoQueue = JSON.parse(localStorage.getItem('demo_pending_queue') || '[]');
@@ -1193,6 +1264,9 @@ function loadStoreCache(){
 }
 
 function queueAction(action, payload){
+  if(action === 'addPhotoRemise' && pendingQueue.filter(item => estPhotoEnAttente(item)).length >= MAX_PHOTOS_EN_ATTENTE){
+    throw new Error(`${MAX_PHOTOS_EN_ATTENTE} photos attendent déjà le réseau : synchronise-les avant d'en ajouter`);
+  }
   const localId = 'local-' + uuid();
   pendingQueue.push({ localId, action, payload, time: Date.now() });
   saveQueue();
@@ -1302,6 +1376,7 @@ function applyOptimistic(action, payload, localId){
       if(m){
         renameInStore(store.transactions, 'Membre', m.nom, payload.nom);
         renameInStore(store.objectifs, 'Membre', m.nom, payload.nom);
+        renameInStore(store.photosRemises, 'Membre', m.nom, payload.nom);
         if(payload.nom) m.nom = String(payload.nom).trim();
         if(payload.role) m.role = payload.role;
       }
@@ -1330,6 +1405,22 @@ function applyOptimistic(action, payload, localId){
     }
     case 'deleteVerset':
       store.versets = (store.versets||[]).filter(x=>x.ID!==payload.id);
+      break;
+    case 'addPhotoRemise':
+      store.photosRemises = store.photosRemises || [];
+      if(!store.photosRemises.some(x=>x.ID===payload.id)){
+        // En démo, l'image reste dans les données de l'appareil ; sinon elle est dans la file d'attente.
+        store.photosRemises.push({ ID:payload.id, Commentaire:payload.commentaire, DateRemise:payload.dateRemise||'',
+          Membre:payload.membre||'', Horodatage:new Date().toISOString(), ...(isDemoMode ? { Photo:payload.photo } : { _pending:true }) });
+      }
+      break;
+    case 'movePhotosRemise': {
+      const ids = String(payload.ids||'').split(',');
+      (store.photosRemises||[]).filter(x=>ids.includes(x.ID)).forEach(x => { x.Commentaire = payload.commentaire; x.DateRemise = payload.dateRemise||''; });
+      break;
+    }
+    case 'deletePhotoRemise':
+      store.photosRemises = (store.photosRemises||[]).filter(x=>x.ID!==payload.id);
       break;
     // Membres (addUser/updateUser/deleteUser) : appliqués seulement à la synchronisation,
     // moins critique à refléter immédiatement hors-ligne.
@@ -1396,14 +1487,15 @@ const PENDING_ACTION_LABELS = {
   addFoyer:'Ajout de foyer', updateFoyer:'Modification de foyer', deleteFoyer:'Suppression de foyer',
   addVerset:'Ajout de verset', updateVerset:'Modification de verset', deleteVerset:'Suppression de verset',
   addUser:'Ajout de membre', updateUser:'Modification de membre', deleteUser:'Suppression de membre',
-  setSetting:'Modification de réglage', setAvatar:"Modification d'avatar"
+  setSetting:'Modification de réglage', setAvatar:"Modification d'avatar",
+  addPhotoRemise:'Ajout de photo', movePhotosRemise:'Déplacement de photos', deletePhotoRemise:'Suppression de photo'
 };
 let activePendingQueueKind = 'normal';
 
 function currentPendingQueue(){ return activePendingQueueKind === 'demo' ? demoQueue : pendingQueue; }
 function pendingItemSummary(item){
   const p = item.payload || {};
-  const principal = p.description || p.nom || p.texte || p.categorie || p.login || p.id || 'Sans description';
+  const principal = p.description || p.nom || p.texte || p.categorie || p.login || p.commentaire || p.id || 'Sans description';
   const montant = p.montant !== undefined ? ` · ${fmt(p.montant)} Ar` : '';
   return `${principal}${montant}`;
 }
@@ -1426,7 +1518,7 @@ function renderPendingQueueModal(){
         <div style="font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${reportEscape(pendingItemSummary(item))}</div>
         <div style="font-size:10.5px; color:var(--muted); margin-top:3px;">${pendingTimeFr(item.time)}</div>
       </div>
-      ${item.action.startsWith('delete') ? '' : `<button class="btn btn-ghost btn-sm pending-edit" type="button" data-id="${item.localId}" style="padding:6px 9px;">Modifier</button>`}
+      ${item.action.startsWith('delete') || PHOTO_ACTIONS.includes(item.action) ? '' : `<button class="btn btn-ghost btn-sm pending-edit" type="button" data-id="${item.localId}" style="padding:6px 9px;">Modifier</button>`}
       <button class="row-del pending-remove" type="button" data-id="${item.localId}" title="Supprimer de la file">${ICON_DEL}</button>
     </div>`).join('') : '<div class="empty-state"><div class="ic">✅</div>Aucune donnée en attente.</div>';
   $$('.pending-edit').forEach(btn => btn.addEventListener('click', () => editPendingItem(btn.dataset.id)));
@@ -1443,7 +1535,7 @@ function pendingFields(item){
       {key:'membre',label:'Membre',value:p.membre||''}, {key:'foyer',label:'Foyer',value:p.foyer||''},
       {key:'montant',label:'Montant (Ar)',type:'number',value:p.montant||0},
       {key:'description',label:'Description',value:p.description||''},
-      {key:'commentaire',label:'Commentaire — remis par / remis à',value:p.commentaire||''},
+      {key:'commentaire',label:'Commentaire — remis par / remis à',value:p.commentaire||'',suggestions:commentaireOptions},
       {key:'dateRemise',label:'Date de remise en main propre',type:'date',value:p.dateRemise||''}
     ];
   }
@@ -1481,6 +1573,7 @@ async function removePendingItem(localId){
   const item = queue.find(x => x.localId === localId);
   if(!item) return;
   if(item.action === 'addTransaction') store.transactions = (store.transactions||[]).filter(x => x.ID !== item.localId);
+  if(item.action === 'addPhotoRemise') store.photosRemises = (store.photosRemises||[]).filter(x => x.ID !== item.payload.id);
   if(activePendingQueueKind === 'demo'){
     demoQueue = demoQueue.filter(x => x.localId !== localId); saveDemoQueue(); localStorage.setItem('demo_local_store', JSON.stringify(store)); updateDemoSaveButton();
   } else {
@@ -1494,11 +1587,12 @@ $('#pending-modal-close').addEventListener('click', () => $('#pending-modal').cl
 $('#demo-pending-details').addEventListener('click', () => openPendingQueueModal('demo'));
 
 async function sendQueuedItem(item, endpoint){
-  const params = new URLSearchParams({ action:item.action, ...item.payload });
+  const payload = withSession(item.action, item.payload);
+  const params = new URLSearchParams({ action:item.action, ...payload });
   const url = `${endpoint}?${params.toString()}`;
   const res = url.length < 1800
     ? await fetch(url)
-    : await fetch(endpoint, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:item.action, ...item.payload}) });
+    : await fetch(endpoint, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:item.action, ...payload}) });
   const json = await res.json();
   if(!json || json.success === false || json.error) throw new Error(json && (json.message || json.error) || 'Échec de synchronisation');
   return json;
@@ -1580,6 +1674,8 @@ async function demoApi(action, payload){
   ensureDemoStoreReady();
   const localId = 'demo-' + uuid();
   applyOptimistic(action, payload, localId);
+  // Les photos de la démo restent sur l'appareil : le Sheet de démonstration est partagé par tout le monde.
+  if(PHOTO_ACTIONS.includes(action)) return { success:true, id: payload.id, demo:true };
   demoQueue.push({ localId, action, payload, time: Date.now() });
   saveDemoQueue();
   updateDemoSaveButton();
@@ -1633,12 +1729,13 @@ async function legacyApi(action, payload = {}){
   }
 
   if(!API_URL){ toast("Configure d'abord l'URL de connexion."); throw new Error('no api url'); }
-  const params = new URLSearchParams({ action, ...payload });
+  const sent = withSession(action, payload);
+  const params = new URLSearchParams({ action, ...sent });
   const url = `${API_URL}?${params.toString()}`;
   try{
     const res = url.length < 1800
       ? await fetch(url)
-      : await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action, ...payload }) });
+      : await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ action, ...sent }) });
     return await res.json();
   } catch(err){
     if(isWrite){
@@ -1794,9 +1891,10 @@ function openGenericModal(title, fields, onSave){
       <label>${f.label}</label>
       ${f.type === 'select'
         ? `<select id="gm-${f.key}">${f.options.map(o=>`<option value="${o.value}" ${o.value===f.value?'selected':''}>${o.label}</option>`).join('')}</select>`
-        : `<input type="${f.type||'text'}" id="gm-${f.key}" value="${f.value ?? ''}" placeholder="${f.placeholder||''}">`}
+        : `<input type="${f.type||'text'}" id="gm-${f.key}" value="${reportEscape(f.value ?? '')}" placeholder="${f.placeholder||''}">`}
     </div>`;
   }).join('');
+  fields.filter(f => f.suggestions).forEach(f => setupCombo($(`#gm-${f.key}`), f.suggestions));
   fields.filter(f => f.type === 'icon').forEach(f => {
     $(`#gm-${f.key}-btn`).addEventListener('click', () => {
       openIconPicker($(`#gm-${f.key}`).value, (e) => { $(`#gm-${f.key}`).value = e; $(`#gm-${f.key}-btn`).textContent = e; });
@@ -2519,6 +2617,16 @@ function groupByRemise(rows){
     return { ...g, montant: solde, label: g.com === SANS_COMMENTAIRE ? 'Sans commentaire' : (labels[g.com] || cleanCommentaire(g.rows[0])) };
   });
 }
+// Commentaires déjà saisis, proposés dans le champ « remis par / remis à » (même liste que le filtre de l'historique).
+function commentaireOptions(){
+  const all = store.transactions || [];
+  const labels = commentaireLabels(all);
+  const counts = {};
+  all.forEach(t => { const k = commentaireKey(t); counts[k] = (counts[k] || 0) + 1; });
+  return Object.keys(labels)
+    .map(k => ({ value: labels[k], hint: `${counts[k]} transaction${counts[k] > 1 ? 's' : ''}` }))
+    .sort((a,b) => a.value.localeCompare(b.value, 'fr', { sensitivity:'base' }));
+}
 // Tri des groupes : sans date en dernier, puis commentaire alphabétique (« Sans commentaire » en dernier).
 const groupByLabel = (a,b) => (a.com === SANS_COMMENTAIRE) - (b.com === SANS_COMMENTAIRE) || a.label.localeCompare(b.label, 'fr', { sensitivity:'base' });
 const groupSorters = {
@@ -2577,7 +2685,7 @@ function printTransactionReport(){
       <thead><tr><th class="col-date">Date de remise</th><th>Commentaire — remis par / remis à</th><th class="num col-montant">Montant total</th></tr></thead>
       <tbody>${groups.map(g => `<tr>
         <td class="date">${g.date ? dateFr(g.date) : '<span class="muted">—</span>'}</td>
-        <td class="desc">${g.com === SANS_COMMENTAIRE ? '<span class="muted">Sans commentaire</span>' : reportEscape(g.label)}<div class="sub">${plural(g.rows.length, 'mouvement')}</div></td>
+        <td class="desc">${g.com === SANS_COMMENTAIRE ? '<span class="muted">Sans commentaire</span>' : reportEscape(g.label)}<div class="sub">${plural(g.rows.length, 'mouvement')}${photosDeRemise(g.com, g.date).length ? ` · ${plural(photosDeRemise(g.com, g.date).length, 'photo')} de validation` : ''}</div></td>
         <td class="num solde"><span class="${montantCls(g.montant)}">${signedAmount(g.montant)}</span></td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">Total de la sélection</td><td class="num ${solde < 0 ? 'negative' : ''}">${signedAmount(solde)}</td></tr></tfoot>
@@ -2648,6 +2756,7 @@ const TX_HEAD_REMISE = '<tr><th>Date de remise</th><th>Commentaire — remis par
 
 function renderTransactions(){
   updateRemiseFilterOptions();
+  updateTxPhotosBtn();
   const { rows, filters } = getFilteredTransactions();
   const sortMode = $('#tx-sort').value;
   const pageSizeRaw = $('#tx-page-size').value;
@@ -2703,7 +2812,7 @@ function renderTransactions(){
       return `
     <tr>
       <td class="mono" style="white-space:nowrap;">${g.date ? dateFr(g.date) : '<span class="tx-none">—</span>'}</td>
-      <td>${g.com === SANS_COMMENTAIRE ? '<span class="tx-none">Sans commentaire</span>' : reportEscape(g.label)}<div class="tx-sub">${n} transaction${n > 1 ? 's' : ''}</div></td>
+      <td>${g.com === SANS_COMMENTAIRE ? '<span class="tx-none">Sans commentaire</span>' : reportEscape(g.label)}<div class="tx-sub">${n} transaction${n > 1 ? 's' : ''}</div>${photosButton(g.rows[0], true)}</td>
       <td class="mono ${g.montant < 0 ? 'amount-neg' : 'amount-pos'}" style="white-space:nowrap;">${signedAmount(g.montant)}</td>
     </tr>`;
     }).join('');
@@ -2718,7 +2827,7 @@ function renderTransactions(){
       <td>${t.Foyer ? `<span class="tag">${t.Foyer}</span>` : ''}</td>
       <td><span class="tag">${t.Categorie}</span></td>
       <td>${t.SousCategorie||''}</td>
-      <td>${t.Description||''}${t.ObjectifID ? ' 🏆' : ''}${remiseInfo(t) ? `<div class="tx-sub">${reportEscape(remiseInfo(t))}</div>` : ''}</td>
+      <td>${t.Description||''}${t.ObjectifID ? ' 🏆' : ''}${remiseInfo(t) ? `<div class="tx-sub">${reportEscape(remiseInfo(t))}</div>` : ''}${photosButton(t, false)}</td>
       <td class="mono ${t.Type==='Revenu'?'amount-pos':'amount-neg'}">${t.Type==='Revenu'?'+':'-'}${fmt(t.Montant)} Ar</td>
       <td>
         <button class="row-del tx-edit" data-id="${t.ID}" title="Modifier">${ICON_EDIT}</button>
@@ -2746,18 +2855,356 @@ function renderTransactions(){
       { key:'objectifId', label:"Objectif d'épargne lié", type:'select', value:t.ObjectifID||'', options:[{value:'',label:'Aucun'}].concat((store.objectifs||[]).map(o=>({value:o.ID,label:o.Nom}))) },
       { key:'montant', label:'Montant (Ar)', type:'number', value:t.Montant },
       { key:'description', label:'Description', value:t.Description||'' },
-      { key:'commentaire', label:'Commentaire — remis par / remis à', value:t.Commentaire||'' },
+      { key:'commentaire', label:'Commentaire — remis par / remis à', value:t.Commentaire||'', suggestions:commentaireOptions },
       { key:'dateRemise', label:'Date de remise en main propre', type:'date', value:t.DateRemise ? dateOnly(t.DateRemise) : '' }
     ], async (v) => {
       // Contrôle du doublon seulement si la modification touche les champs qui le définissent ; sinon la fenêtre reste ouverte.
       if(formDupKey(v) !== txDupKey(t) && !confirmIfDuplicate(v, t.ID)) return false;
+      const avant = { Commentaire:t.Commentaire, DateRemise:t.DateRemise };
       const data = await api('updateTransaction', { id:t.ID, ...v });
-      if(data.success){ toast('Transaction modifiée.'); await loadData(); }
+      if(data.success){
+        const nPhotos = await suivrePhotosRemise(t.ID, avant, { Commentaire:v.commentaire, DateRemise:v.dateRemise });
+        toast(nPhotos ? `Transaction modifiée — ${nPhotos} photo${nPhotos > 1 ? 's' : ''} de la remise mise${nPhotos > 1 ? 's' : ''} à jour.` : 'Transaction modifiée.');
+        await loadData();
+      }
       else logError('modification transaction', new Error(data.message||'erreur'));
     });
   }));
 
   $('#tx-date').value = $('#tx-date').value || todayISO();
+}
+
+/* ============================================================
+   CHAMP AVEC LISTE DÉROULANTE — choisir une valeur déjà saisie ou en écrire une nouvelle
+============================================================ */
+let comboCount = 0;
+function setupCombo(input, getOptions){
+  const listId = `combo-list-${++comboCount}`;
+  const combo = document.createElement('div');
+  combo.className = 'combo';
+  combo.innerHTML = `<div class="combo-box"><button type="button" class="combo-btn" tabindex="-1" aria-label="Afficher la liste"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    <div class="combo-list" id="${listId}" role="listbox"></div>`;
+  input.before(combo);
+  const box = combo.querySelector('.combo-box');
+  const list = combo.querySelector('.combo-list');
+  box.prepend(input);
+  input.autocomplete = 'off';
+  Object.entries({ role:'combobox', 'aria-autocomplete':'list', 'aria-expanded':'false', 'aria-controls':listId }).forEach(([k,v]) => input.setAttribute(k, v));
+  let options = [];
+  let active = -1;
+
+  const isOpen = () => combo.classList.contains('open');
+  const close = () => {
+    combo.classList.remove('open');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    active = -1;
+  };
+  combo.closeCombo = close;
+  const highlight = (i) => {
+    const items = [...list.querySelectorAll('.combo-opt')];
+    active = items.length ? (i + items.length) % items.length : -1;
+    items.forEach((el, j) => el.classList.toggle('active', j === active));
+    if(active >= 0){
+      items[active].scrollIntoView({ block:'nearest' });
+      input.setAttribute('aria-activedescendant', items[active].id);
+    }
+  };
+  // filtrer : seulement pendant la frappe ; à l'ouverture, toute la liste est proposée même si le champ est rempli.
+  const open = (filtrer) => {
+    const typed = dupText(input.value);
+    const all = getOptions();
+    options = filtrer && typed ? all.filter(o => dupText(o.value).includes(typed)) : all;
+    list.innerHTML = options.map((o, i) =>
+      `<div class="combo-opt" role="option" id="${listId}-${i}" data-i="${i}" aria-selected="${dupText(o.value) === typed}"><span>${reportEscape(o.value)}</span><small>${reportEscape(o.hint || '')}</small></div>`).join('')
+      + (!all.length ? '<div class="combo-note">Aucun commentaire enregistré pour l\'instant.</div>'
+        : filtrer && typed && !all.some(o => dupText(o.value) === typed) ? '<div class="combo-note">Nouveau commentaire : il rejoindra la liste après l\'enregistrement.</div>' : '');
+    active = -1;
+    input.removeAttribute('aria-activedescendant');
+    combo.classList.add('open');
+    input.setAttribute('aria-expanded', 'true');
+    const current = list.querySelector('[aria-selected="true"]');
+    list.scrollTop = current ? current.offsetTop - list.offsetTop - 60 : 0;
+    if(combo.closest('.modal')) list.scrollIntoView({ block:'nearest' });
+  };
+  const choose = (i) => {
+    if(!options[i]) return;
+    input.value = options[i].value;
+    close();
+    input.dispatchEvent(new Event('change', { bubbles:true }));
+  };
+
+  input.addEventListener('click', () => { if(!isOpen()) open(false); });
+  input.addEventListener('input', () => open(true));
+  input.addEventListener('blur', close);
+  input.addEventListener('keydown', (e) => {
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault();
+      if(!isOpen()) open(false);
+      highlight(e.key === 'ArrowDown' ? active + 1 : (active < 0 ? -1 : active - 1));
+    } else if(e.key === 'Enter' && isOpen() && active >= 0){
+      e.preventDefault();
+      choose(active);
+    } else if(e.key === 'Escape' && isOpen()){
+      e.stopPropagation();
+      close();
+    }
+  });
+  // Le champ garde le focus (ou le clavier du téléphone reste fermé) quand on touche la flèche ou la liste.
+  combo.querySelector('.combo-btn').addEventListener('mousedown', e => e.preventDefault());
+  list.addEventListener('mousedown', e => e.preventDefault());
+  combo.querySelector('.combo-btn').addEventListener('click', () => isOpen() ? close() : open(false));
+  list.addEventListener('click', (e) => { const opt = e.target.closest('.combo-opt'); if(opt) choose(Number(opt.dataset.i)); });
+}
+document.addEventListener('pointerdown', (e) => {
+  $$('.combo.open').forEach(c => { if(!c.contains(e.target)) c.closeCombo(); });
+});
+setupCombo($('#tx-commentaire'), commentaireOptions);
+
+/* ============================================================
+   PHOTOS DES REMISES — preuve d'une remise (commentaire « remis par / remis à » + date de remise)
+============================================================ */
+const PHOTO_MAX_CARACTERES = 220000; // le script range une photo dans 5 cellules de 45 000 caractères
+const photoCache = new Map();        // images déjà affichées : ID → data URL
+let photosCtx = null;                // remise affichée dans la fenêtre : { com, date, commentaire }
+
+const remiseDate = (t) => t.DateRemise ? dateOnly(t.DateRemise) : '';
+function photosDeRemise(com, date){
+  return (store.photosRemises || []).filter(p => commentaireKey(p) === com && remiseDate(p) === date);
+}
+const isPhotoUrl = (s) => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(s || ''));
+
+// Bouton 📷 d'une ligne de l'historique (rien sans commentaire : une photo valide une remise précise).
+function photosButton(t, long){
+  const com = commentaireKey(t);
+  if(com === SANS_COMMENTAIRE) return '';
+  const n = photosDeRemise(com, remiseDate(t)).length;
+  const texte = n ? `${n}${long ? ` photo${n > 1 ? 's' : ''}` : ''}` : (long ? 'Ajouter une photo' : '+');
+  return `<div><button type="button" class="tx-photos ${n ? 'has' : ''}" data-commentaire="${reportEscape(cleanCommentaire(t))}" data-date="${reportEscape(remiseDate(t))}" title="${n ? 'Voir ou ajouter des photos de cette remise' : 'Ajouter une photo pour valider cette remise'}">📷 ${texte}</button></div>`;
+}
+$('#tx-table').addEventListener('click', (e) => {
+  const b = e.target.closest('.tx-photos');
+  if(b) openPhotosModal(b.dataset.commentaire, b.dataset.date);
+});
+
+// Bouton du formulaire : photos de la remise en cours de saisie.
+function updateTxPhotosBtn(){
+  const remise = { Commentaire:$('#tx-commentaire').value, DateRemise:$('#tx-date-remise').value };
+  const com = commentaireKey(remise);
+  const n = com === SANS_COMMENTAIRE ? 0 : photosDeRemise(com, remiseDate(remise)).length;
+  $('#tx-photos-btn').textContent = n ? `📷 Photos (${n})` : '📷 Photos';
+}
+['input', 'change'].forEach(ev => {
+  $('#tx-commentaire').addEventListener(ev, updateTxPhotosBtn);
+  $('#tx-date-remise').addEventListener(ev, updateTxPhotosBtn);
+});
+$('#tx-photos-btn').addEventListener('click', () => {
+  const commentaire = $('#tx-commentaire').value.trim();
+  if(!commentaire){
+    toast('Choisis ou écris d\'abord le commentaire « remis par / remis à ».');
+    $('#tx-commentaire').focus();
+    return;
+  }
+  openPhotosModal(commentaire, $('#tx-date-remise').value);
+});
+
+function openPhotosModal(commentaire, date){
+  photosCtx = { com: commentaireKey({ Commentaire:commentaire }), date: date || '', commentaire: cleanCommentaire({ Commentaire:commentaire }) };
+  renderPhotosModal();
+  $('#photos-modal').classList.add('show');
+}
+function closePhotosModal(){
+  $('#photos-modal').classList.remove('show');
+  photosCtx = null;
+}
+$('#photos-modal-close').addEventListener('click', closePhotosModal);
+
+function renderPhotosModal(){
+  if(!photosCtx) return;
+  const rows = (store.transactions || []).filter(t => commentaireKey(t) === photosCtx.com && remiseDate(t) === photosCtx.date);
+  $('#photos-modal-title').textContent = photosCtx.commentaire;
+  $('#photos-modal-sub').textContent = [
+    photosCtx.date ? `Remis en main propre le ${dateFr(photosCtx.date)}` : 'Sans date de remise',
+    rows.length ? `${rows.length} transaction${rows.length > 1 ? 's' : ''} · ${signedAmount(txTotals(rows).solde)}` : 'aucune transaction enregistrée pour cette remise',
+  ].join(' · ');
+  const photos = photosDeRemise(photosCtx.com, photosCtx.date);
+  $('#photos-empty').style.display = photos.length ? 'none' : 'block';
+  $('#photos-grid').innerHTML = photos.map(p => `
+    <div class="photo-tile" data-id="${reportEscape(p.ID)}">
+      <button type="button" class="photo-open">Chargement…</button>
+      <button type="button" class="photo-del" title="Supprimer cette photo" aria-label="Supprimer cette photo">${ICON_DEL}</button>
+      <div class="photo-meta"><b>${reportEscape(p.Membre || '—')}</b>${reportEscape(stampFr(p.Horodatage))}${p._pending ? '<br>⏳ pas encore envoyée' : ''}</div>
+    </div>`).join('');
+  photos.forEach(p => showPhotoTile(p.ID));
+}
+
+// L'image n'est demandée au Sheet qu'à l'ouverture de la fenêtre : la liste des transactions reste rapide à charger.
+async function loadPhoto(id){
+  if(photoCache.has(id)) return photoCache.get(id);
+  const locale = (store.photosRemises || []).find(p => p.ID === id && p.Photo);
+  const enAttente = pendingQueue.find(item => estPhotoEnAttente(item, id));
+  let url = locale ? locale.Photo : enAttente ? enAttente.payload.photo : null;
+  if(!url){
+    if(!navigator.onLine) throw new Error('Visible seulement avec du réseau');
+    const data = await api('getPhotoRemise', { id });
+    if(!data || !data.success) throw new Error((data && data.message) || 'Photo introuvable');
+    url = data.photo;
+  }
+  if(!isPhotoUrl(url)) throw new Error('Photo illisible');
+  photoCache.set(id, url);
+  return url;
+}
+const photoTile = (id) => $$('#photos-grid .photo-tile').find(el => el.dataset.id === id);
+async function showPhotoTile(id){
+  try{
+    const url = await loadPhoto(id);
+    const tile = photoTile(id);
+    if(!tile) return; // fenêtre fermée ou autre remise ouverte entre-temps
+    const img = new Image();
+    img.src = url;
+    img.alt = 'Photo de la remise';
+    const btn = tile.querySelector('.photo-open');
+    btn.replaceChildren(img);
+    btn.classList.add('loaded');
+    btn.title = 'Agrandir';
+  } catch(err){
+    const tile = photoTile(id);
+    if(tile) tile.querySelector('.photo-open').textContent = `${err.message || 'Photo indisponible'} — toucher pour réessayer`;
+  }
+}
+$('#photos-grid').addEventListener('click', (e) => {
+  const tile = e.target.closest('.photo-tile');
+  if(!tile) return;
+  const id = tile.dataset.id;
+  if(e.target.closest('.photo-del')){ supprimerPhoto(id); return; }
+  if(!e.target.closest('.photo-open')) return;
+  if(photoCache.has(id)){
+    $('#photo-viewer img').src = photoCache.get(id);
+    $('#photo-viewer').classList.add('show');
+  } else {
+    tile.querySelector('.photo-open').textContent = 'Chargement…';
+    showPhotoTile(id);
+  }
+});
+$('#photo-viewer').addEventListener('click', () => $('#photo-viewer').classList.remove('show'));
+document.addEventListener('keydown', (e) => {
+  if(e.key !== 'Escape') return;
+  if($('#photo-viewer').classList.contains('show')) $('#photo-viewer').classList.remove('show');
+  else if(photosCtx) closePhotosModal();
+});
+
+// Réduit la photo jusqu'à la taille acceptée, en gardant un reçu lisible.
+async function compressPhoto(file){
+  for(const [size, quality] of [[1400,0.72],[1280,0.6],[1100,0.55],[950,0.5],[800,0.45],[640,0.4]]){
+    const url = await resizeImage(file, size, quality);
+    if(url.length <= PHOTO_MAX_CARACTERES) return url;
+  }
+  throw new Error('photo trop lourde');
+}
+
+let photosEnCours = false;
+async function ajouterPhotos(files){
+  if(!files.length || !photosCtx || photosEnCours) return;
+  const ctx = photosCtx;
+  photosEnCours = true;
+  const boutons = [$('#photo-camera-btn'), $('#photo-pick-btn')];
+  const textes = boutons.map(b => b.textContent);
+  boutons.forEach(b => { b.disabled = true; });
+  let ajoutees = 0, enAttente = 0, probleme = '';
+  try{
+    for(let i = 0; i < files.length; i++){
+      if(demoLimitReached('photos')) break;
+      boutons.forEach(b => { b.textContent = files.length > 1 ? `Envoi ${i + 1}/${files.length}…` : 'Envoi…'; });
+      let photo;
+      try{ photo = await compressPhoto(files[i]); }
+      catch(err){ probleme = `« ${files[i].name || 'Photo'} » n'est pas une image lisible.`; continue; }
+      // L'identifiant est créé ici : si l'envoi est répété (réseau instable), le script reconnaît la photo et ne l'ajoute pas deux fois.
+      const payload = { id: uuid(), commentaire: ctx.commentaire, dateRemise: ctx.date, membre: session ? session.nom : '', photo };
+      try{
+        const data = await api('addPhotoRemise', payload);
+        if(!data || !data.success){
+          probleme = data && data.error ? 'Photo non enregistrée : le script Google de cette feuille doit être mis à jour.' : (data && data.message) || 'Photo non enregistrée.';
+          break;
+        }
+        photoCache.set(payload.id, photo);
+        if(data.offline) enAttente++;
+        else if(!data.demo){
+          store.photosRemises = store.photosRemises || [];
+          store.photosRemises.push({ ID:payload.id, Commentaire:payload.commentaire, DateRemise:payload.dateRemise, Membre:payload.membre, Horodatage:new Date().toISOString() });
+          saveStoreCache();
+        }
+        ajoutees++;
+        renderPhotosModal();
+      } catch(err){
+        // Mémoire de l'appareil pleine ou trop de photos en attente : on retire ce qui n'a pas pu être gardé.
+        pendingQueue = pendingQueue.filter(item => !estPhotoEnAttente(item, payload.id));
+        store.photosRemises = (store.photosRemises || []).filter(p => p.ID !== payload.id);
+        logError('ajout photo', err);
+        probleme = /attendent déjà/.test(err.message) ? `Photo non enregistrée : ${err.message}.` : "Photo non enregistrée : la mémoire de l'appareil est pleine.";
+        break;
+      }
+    }
+  } finally {
+    boutons.forEach((b, i) => { b.disabled = false; b.textContent = textes[i]; });
+    photosEnCours = false;
+  }
+  if(probleme) toast(ajoutees ? `${probleme} (${ajoutees} ajoutée${ajoutees > 1 ? 's' : ''})` : probleme);
+  else if(ajoutees) toast(`${ajoutees} photo${ajoutees > 1 ? 's' : ''} ${enAttente ? 'gardée' + (ajoutees > 1 ? 's' : '') + ' sur l\'appareil, à synchroniser avec le réseau' : 'ajoutée' + (ajoutees > 1 ? 's' : '')}.`);
+  renderTransactions();
+}
+[['camera', '#photo-camera-input'], ['pick', '#photo-pick-input']].forEach(([kind, sel]) => {
+  $(`#photo-${kind}-btn`).addEventListener('click', () => $(sel).click());
+  $(sel).addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    ajouterPhotos(files);
+  });
+});
+
+async function supprimerPhoto(id){
+  if(!confirm('Supprimer définitivement cette photo ?')) return;
+  try{
+    const enAttente = pendingQueue.find(item => estPhotoEnAttente(item, id));
+    if(enAttente){
+      // Jamais envoyée : il suffit de la retirer de la file.
+      pendingQueue = pendingQueue.filter(item => item !== enAttente);
+      saveQueue();
+      updateOfflineBanner();
+    } else {
+      const data = await api('deletePhotoRemise', { id });
+      if(!data || !data.success){ toast((data && data.message) || 'Photo non supprimée.'); return; }
+    }
+    store.photosRemises = (store.photosRemises || []).filter(p => p.ID !== id);
+    if(!isDemoMode) saveStoreCache();
+    photoCache.delete(id);
+    toast('Photo supprimée.');
+    renderPhotosModal();
+    renderTransactions();
+  } catch(err){ logError('suppression photo', err); }
+}
+
+// Commentaire ou date de remise modifiés : quand plus aucune transaction ne porte l'ancienne remise,
+// ses photos suivent la transaction. Renvoie le nombre de photos déplacées.
+async function suivrePhotosRemise(txId, avant, apres){
+  const com = commentaireKey(avant), date = remiseDate(avant);
+  const nouveau = commentaireKey(apres);
+  if(com === SANS_COMMENTAIRE || nouveau === SANS_COMMENTAIRE || (com === nouveau && date === remiseDate(apres))) return 0;
+  const photos = photosDeRemise(com, date);
+  if(!photos.length) return 0;
+  if((store.transactions || []).some(t => t.ID !== txId && commentaireKey(t) === com && remiseDate(t) === date)) return 0;
+  const commentaire = cleanCommentaire(apres), dateRemise = remiseDate(apres);
+  const enAttente = pendingQueue.filter(item => estPhotoEnAttente(item) && photos.some(p => p.ID === item.payload.id));
+  if(enAttente.length){
+    enAttente.forEach(item => Object.assign(item.payload, { commentaire, dateRemise }));
+    saveQueue();
+  }
+  photos.forEach(p => { p.Commentaire = commentaire; p.DateRemise = dateRemise; });
+  const envoyees = photos.filter(p => !enAttente.some(item => item.payload.id === p.ID));
+  if(envoyees.length){
+    const data = await api('movePhotosRemise', { ids: envoyees.map(p => p.ID).join(','), commentaire, dateRemise });
+    if(!data || !data.success){ logError('déplacement des photos', new Error((data && (data.message || data.error)) || 'erreur')); return 0; }
+  }
+  return photos.length;
 }
 
 /* ============================================================
@@ -3156,6 +3603,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'29/12/2026', motif:'Liste des commentaires et photos de remise', description:"Le champ « Commentaire — remis par / remis à » devient une liste déroulante : il propose tous les commentaires déjà saisis, filtrés pendant la frappe, et accepte toujours un nouveau texte (ajout et modification). Chaque remise (même commentaire et même date de remise) peut recevoir des photos de validation, prises avec l'appareil ou choisies dans la galerie : bouton 📷 dans le formulaire et sur chaque ligne de l'historique. Si le commentaire ou la date de remise de toutes ses transactions change, les photos suivent.", version:'1.46' },
   { date:'14/12/2026', motif:'Modifications reportées sur les transactions', description:"Renommer une catégorie, une sous-catégorie, un foyer ou un membre met à jour toutes les transactions déjà enregistrées (et les objectifs pour le foyer et le membre). Une sous-catégorie qui porte le même nom dans plusieurs catégories est maintenant modifiée ou supprimée seulement dans sa catégorie ; si on la déplace vers une autre catégorie, ses transactions suivent. Le nombre de transactions mises à jour est affiché, et un nom déjà utilisé est refusé.", version:'1.45' },
   { date:'14/12/2026', motif:'Contrôle des doublons', description:"Avant d'enregistrer une transaction (ajout ou modification), l'application vérifie qu'il n'en existe pas déjà une identique : même date, type, montant, catégorie, sous-catégorie, foyer et description (sans tenir compte des majuscules, des accents ni des espaces). Si c'est le cas, elle affiche la transaction existante et demande de confirmer. Le bouton « Ajouter » est aussi bloqué pendant l'enregistrement pour éviter un double ajout par double clic.", version:'1.44' },
   { date:'05/12/2026', motif:'Saisie à la chaîne', description:"Après l'ajout d'une transaction, le foyer, le commentaire « remis par / remis à » et la date de remise restent remplis, comme la date, le type, la catégorie et la sous-catégorie : il suffit de changer le montant et la description pour la saisie suivante.", version:'1.43' },
@@ -3256,12 +3704,13 @@ $('#demo-save-btn').addEventListener('click', saveDemoDataToSheet);
 // Empêche de dépasser les limites du mode démo (retourne true si l'action est bloquée)
 function demoLimitReached(kind){
   if(!isDemoMode) return false;
-  const limits = { transactions: 60, categories: 16, sousCategories: 40, versets: 8 };
+  const limits = { transactions: 60, categories: 16, sousCategories: 40, versets: 8, photos: 5 };
   const counts = {
     transactions: store.transactions.length,
     categories: store.categories.length,
     sousCategories: store.sousCategories.length,
     versets: (store.versets||[]).length,
+    photos: (store.photosRemises||[]).length,
   };
   if(counts[kind] >= limits[kind]){
     toast(`Limite du mode démo atteinte (${limits[kind]} maximum). Passe en compte normal pour continuer.`);
