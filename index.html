@@ -335,7 +335,6 @@
   #print-report .pr-table .desc .sub{ margin-top:2px; font-size:7.5pt; color:#6B778C; }
   #print-report .pr-table .num{ text-align:right; white-space:nowrap; font-family:'IBM Plex Mono', monospace; }
   #print-report .pr-table .solde{ font-weight:600; }
-  #print-report .pr-table .stamp{ white-space:nowrap; font-size:7.5pt; color:#8A94A6; }
   #print-report .pr-table tfoot td{ border-top:2px solid #081B33; border-bottom:none; background:#EEF4FC; font-weight:700; padding:7px; }
   #print-report .pr-table tbody tr.pr-sub td{ background:#E3EDFB; border-top:1.5px solid #1878E0; border-bottom:1.5px solid #1878E0; font-weight:700; padding:6px 7px; color:#06336E; }
   #print-report .pr-table tbody tr.pr-group td{ background:#fff; border-bottom:1px solid #8FA3C2; font-weight:700; color:#06336E; padding-top:11px; }
@@ -694,6 +693,7 @@
           <div class="form-row">
             <div class="field" style="margin:0;"><label>Membre</label><select id="tx-membre"></select></div>
             <div class="field" style="margin:0;"><label>Foyer</label><select id="tx-foyer"><option value="">—</option></select></div>
+            <div class="field" style="margin:0;"><label for="tx-rubrique">Rubrique (événement)</label><select id="tx-rubrique"><option value="">—</option></select></div>
             <div class="field" style="margin:0;"><label>Montant (Ar)</label><input type="number" id="tx-montant" min="0" step="1" required></div>
           </div>
           <div class="form-row">
@@ -729,6 +729,9 @@
             <select id="tx-filter-foyer" style="width:auto; padding:6px 10px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border); color:var(--text); font-size:12.5px;">
               <option value="">Tous les foyers</option>
             </select>
+            <select id="tx-filter-rubrique" title="Filtrer par rubrique (événement)" style="width:auto; max-width:220px; padding:6px 10px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border); color:var(--text); font-size:12.5px;">
+              <option value="">Toutes les rubriques</option>
+            </select>
             <select id="tx-filter-commentaire" title="Filtrer par commentaire — remis par / remis à" style="width:auto; max-width:220px; padding:6px 10px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border); color:var(--text); font-size:12.5px;">
               <option value="">Tous les commentaires</option>
             </select>
@@ -759,7 +762,7 @@
         </div>
         <div id="tx-summary" style="display:none;"></div>
         <div style="overflow-x:auto;"><table id="tx-table">
-          <thead><tr><th>Date</th><th>Membre</th><th>Foyer</th><th>Catégorie</th><th>Sous-cat.</th><th>Description</th><th>Montant</th><th></th></tr></thead>
+          <thead><tr><th>Date</th><th>Membre</th><th>Foyer</th><th>Rubrique</th><th>Catégorie</th><th>Sous-cat.</th><th>Description</th><th>Montant</th><th></th></tr></thead>
           <tbody></tbody>
         </table></div>
         <div class="empty-state" id="tx-empty" style="display:none;"><div class="ic">📭</div><span id="tx-empty-text">Aucune transaction pour l'instant.</span></div>
@@ -923,6 +926,7 @@
             <li>Suivi des dettes et des emprunts (reste à payer/recevoir automatique)</li>
             <li>Objectifs d'épargne liés directement aux transactions</li>
             <li>Gestion de plusieurs foyers, avec filtres dédiés</li>
+            <li>Rubriques pour rattacher les transactions à un événement</li>
             <li>Solde reporté d'un mois sur l'autre, comme un vrai compte</li>
             <li>Filtres par date, catégorie, foyer et tri dans l'historique</li>
             <li>Photos de validation pour chaque remise en main propre (remis par / remis à)</li>
@@ -1012,6 +1016,24 @@
               <input type="hidden" id="foyer-icone" value="🏡">
             </div>
             <button class="btn" type="submit">Créer le foyer</button>
+          </form>
+        </div>
+      </div>
+      <div class="grid grid-2" style="margin-top:16px;">
+        <div class="card">
+          <div class="card-header"><h3>Rubriques</h3></div>
+          <div id="rubriques-list"></div>
+          <div class="empty-state" id="rubriques-empty" style="display:none;"><div class="ic">📌</div>Aucune rubrique pour l'instant.</div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Ajouter une rubrique</h3></div>
+          <form id="rubrique-form">
+            <div class="field"><label for="rubrique-nom">Nom de la rubrique (événement)</label><input type="text" id="rubrique-nom" required placeholder="Ex : Noël 2026, Mariage de Rabe"></div>
+            <div class="field"><label>Icône</label>
+              <button type="button" id="rubrique-icone-btn" class="icon-pick-btn">📌</button>
+              <input type="hidden" id="rubrique-icone" value="📌">
+            </div>
+            <button class="btn" type="submit">Créer la rubrique</button>
           </form>
         </div>
       </div>
@@ -1197,7 +1219,7 @@ let session = JSON.parse(localStorage.getItem('budget_session') || 'null');
 
 function roleOf(){ return session ? String(session.role || '').trim().toLowerCase() : ''; }
 function isSuperAdmin(){ return roleOf() === 'superadmin'; }
-let store = { transactions: [], categories: [], sousCategories: [], objectifs: [], membres: [], foyers: [], versets: [] };
+let store = { transactions: [], categories: [], sousCategories: [], objectifs: [], membres: [], foyers: [], rubriques: [], versets: [] };
 let errorLog = JSON.parse(localStorage.getItem('budget_error_log') || '[]');
 
 function logError(context, err){
@@ -1277,7 +1299,7 @@ function confirmIfDuplicate(values, ignoreId){
   if(!twin) return true;
   const detail = [
     `${dateFr(twin.Date)} · ${twin.Type} · ${fmt(twin.Montant)} Ar`,
-    [twin.Categorie, twin.SousCategorie].filter(Boolean).join(' / ') + (twin.Foyer ? ` · ${twin.Foyer}` : ''),
+    [twin.Categorie, twin.SousCategorie].filter(Boolean).join(' / ') + (twin.Foyer ? ` · ${twin.Foyer}` : '') + (twin.Rubrique ? ` · ${twin.Rubrique}` : ''),
     twin.Description ? `« ${twin.Description} »` : '',
     twin.Membre ? `Saisie par ${twin.Membre}${twin.Horodatage ? ` le ${stampFr(twin.Horodatage)}` : ''}` : '',
   ].filter(Boolean).join('\n');
@@ -1360,7 +1382,7 @@ function applyOptimistic(action, payload, localId){
       store.transactions.push({ ID:localId, Date:payload.date, Membre:payload.membre, Type:payload.type,
         Categorie:payload.categorie, SousCategorie:payload.sousCategorie||'', Montant:Number(payload.montant),
         Description:payload.description||'', Foyer:payload.foyer||'', ObjectifID:payload.objectifId||'',
-        Commentaire:payload.commentaire||'', DateRemise:payload.dateRemise||'',
+        Commentaire:payload.commentaire||'', DateRemise:payload.dateRemise||'', Rubrique:payload.rubrique||'',
         Horodatage:new Date().toISOString(), _pending:true });
       break;
     case 'updateTransaction': {
@@ -1370,6 +1392,7 @@ function applyOptimistic(action, payload, localId){
         Foyer:payload.foyer||'', ObjectifID:payload.objectifId||'', _pending:true });
       if(t && payload.commentaire !== undefined) t.Commentaire = payload.commentaire;
       if(t && payload.dateRemise !== undefined) t.DateRemise = payload.dateRemise;
+      if(t && payload.rubrique !== undefined) t.Rubrique = payload.rubrique;
       break;
     }
     case 'deleteTransaction':
@@ -1453,6 +1476,19 @@ function applyOptimistic(action, payload, localId){
     }
     case 'deleteFoyer':
       store.foyers = store.foyers.filter(x=>x.Nom!==payload.nom);
+      break;
+    case 'addRubrique':
+      store.rubriques = store.rubriques || [];
+      store.rubriques.push({ Nom:String(payload.nom).trim(), Icone:payload.icone||'📌', _pending:true });
+      break;
+    case 'updateRubrique': {
+      const r = (store.rubriques||[]).find(x=>x.Nom===payload.nom);
+      if(r){ if(payload.newNom) r.Nom=payload.newNom; if(payload.icone) r.Icone=payload.icone; }
+      renameInStore(store.transactions, 'Rubrique', payload.nom, payload.newNom);
+      break;
+    }
+    case 'deleteRubrique':
+      store.rubriques = (store.rubriques||[]).filter(x=>x.Nom!==payload.nom);
       break;
     case 'setAvatar': {
       const m = store.membres.find(x=>x.login===payload.login);
@@ -1557,6 +1593,7 @@ const PENDING_ACTION_LABELS = {
   addSousCategorie:'Ajout de sous-catégorie', updateSousCategorie:'Modification de sous-catégorie', deleteSousCategorie:'Suppression de sous-catégorie',
   addGoal:"Ajout d'objectif", updateGoal:"Mise à jour d'objectif", updateGoalFull:"Modification d'objectif", deleteGoal:"Suppression d'objectif",
   addFoyer:'Ajout de foyer', updateFoyer:'Modification de foyer', deleteFoyer:'Suppression de foyer',
+  addRubrique:'Ajout de rubrique', updateRubrique:'Modification de rubrique', deleteRubrique:'Suppression de rubrique',
   addVerset:'Ajout de verset', updateVerset:'Modification de verset', deleteVerset:'Suppression de verset',
   addUser:'Ajout de membre', updateUser:'Modification de membre', deleteUser:'Suppression de membre',
   setSetting:'Modification de réglage', setAvatar:"Modification d'avatar",
@@ -1605,6 +1642,7 @@ function pendingFields(item){
       {key:'categorie',label:'Catégorie',type:'select',value:p.categorie,options:(store.categories||[]).map(c=>({value:c.Nom,label:`${c.Icone||''} ${c.Nom}`}))},
       {key:'sousCategorie',label:'Sous-catégorie',value:p.sousCategorie||''},
       {key:'membre',label:'Membre',value:p.membre||''}, {key:'foyer',label:'Foyer',value:p.foyer||''},
+      {key:'rubrique',label:'Rubrique (événement)',type:'select',value:p.rubrique||'',options:rubriqueChoix(p.rubrique)},
       {key:'montant',label:'Montant (Ar)',type:'number',value:p.montant||0},
       {key:'description',label:'Description',value:p.description||''},
       {key:'commentaire',label:'Commentaire — remis par / remis à',value:p.commentaire||'',suggestions:commentaireOptions},
@@ -1627,10 +1665,10 @@ function editPendingItem(localId){
     });
     if(item.action === 'addTransaction'){
       const t = (store.transactions||[]).find(x => x.ID === item.localId);
-      if(t) Object.assign(t, {Date:item.payload.date,Membre:item.payload.membre,Type:item.payload.type,Categorie:item.payload.categorie,SousCategorie:item.payload.sousCategorie||'',Montant:Number(item.payload.montant),Description:item.payload.description||'',Foyer:item.payload.foyer||'',Commentaire:item.payload.commentaire||'',DateRemise:item.payload.dateRemise||''});
+      if(t) Object.assign(t, {Date:item.payload.date,Membre:item.payload.membre,Type:item.payload.type,Categorie:item.payload.categorie,SousCategorie:item.payload.sousCategorie||'',Montant:Number(item.payload.montant),Description:item.payload.description||'',Foyer:item.payload.foyer||'',Commentaire:item.payload.commentaire||'',DateRemise:item.payload.dateRemise||'',Rubrique:item.payload.rubrique||''});
     } else if(item.action === 'updateTransaction'){
       const t = (store.transactions||[]).find(x => x.ID === item.payload.id);
-      if(t) Object.assign(t, {Date:item.payload.date,Membre:item.payload.membre,Type:item.payload.type,Categorie:item.payload.categorie,SousCategorie:item.payload.sousCategorie||'',Montant:Number(item.payload.montant),Description:item.payload.description||'',Foyer:item.payload.foyer||'',Commentaire:item.payload.commentaire||'',DateRemise:item.payload.dateRemise||''});
+      if(t) Object.assign(t, {Date:item.payload.date,Membre:item.payload.membre,Type:item.payload.type,Categorie:item.payload.categorie,SousCategorie:item.payload.sousCategorie||'',Montant:Number(item.payload.montant),Description:item.payload.description||'',Foyer:item.payload.foyer||'',Commentaire:item.payload.commentaire||'',DateRemise:item.payload.dateRemise||'',Rubrique:item.payload.rubrique||''});
     }
     if(activePendingQueueKind === 'demo'){ saveDemoQueue(); localStorage.setItem('demo_local_store', JSON.stringify(store)); updateDemoSaveButton(); }
     else { saveQueue(); saveStoreCache(); updateOfflineBanner(); }
@@ -1982,7 +2020,7 @@ function openGenericModal(title, fields, onSave){
     return `<div class="field">
       <label>${f.label}</label>
       ${f.type === 'select'
-        ? `<select id="gm-${f.key}">${f.options.map(o=>`<option value="${o.value}" ${o.value===f.value?'selected':''}>${o.label}</option>`).join('')}</select>`
+        ? `<select id="gm-${f.key}">${f.options.map(o=>`<option value="${reportEscape(o.value)}" ${o.value===f.value?'selected':''}>${reportEscape(o.label)}</option>`).join('')}</select>`
         : `<input type="${f.type||'text'}" id="gm-${f.key}" value="${reportEscape(f.value == null ? '' : f.value)}" placeholder="${f.placeholder||''}">`}
     </div>`;
   }).join('');
@@ -2108,7 +2146,33 @@ function applyDemoFoyerScope(){
   activeFoyerFilter = demoFoyerName;
 }
 
+// Rubriques : événements rattachés aux transactions, créés dans Réglages.
+const SANS_RUBRIQUE = '__sans_rubrique__';
+const rubriqueDe = (t) => String(t.Rubrique == null ? '' : t.Rubrique).trim();
+function rubriqueLabel(nom){
+  const r = (store.rubriques || []).find(x => x.Nom === nom);
+  return (r && r.Icone ? r.Icone + ' ' : '') + nom;
+}
+// Noms triés : les rubriques des réglages, plus celles données en plus (supprimées des réglages mais encore inscrites).
+function rubriqueNoms(enPlus){
+  const noms = (store.rubriques || []).map(r => r.Nom).concat(enPlus || []).filter(Boolean);
+  return Array.from(new Set(noms)).sort((a,b) => a.localeCompare(b, 'fr'));
+}
+// Choix d'une fenêtre de modification : la rubrique actuelle reste proposée même si elle a été supprimée.
+const rubriqueChoix = (actuelle) => [{ value:'', label:'—' }].concat(rubriqueNoms([actuelle]).map(n => ({ value:n, label:rubriqueLabel(n) })));
+
+function updateRubriqueOptions(){
+  const options = (noms) => noms.map(n => `<option value="${reportEscape(n)}">${reportEscape(rubriqueLabel(n))}</option>`).join('');
+  const sel = $('#tx-rubrique'), noms = rubriqueNoms(), choisie = sel.value;
+  sel.innerHTML = '<option value="">—</option>' + options(noms);
+  sel.value = noms.includes(choisie) ? choisie : '';
+  const filtre = $('#tx-filter-rubrique'), toutes = rubriqueNoms((store.transactions || []).map(rubriqueDe)), filtree = filtre.value;
+  filtre.innerHTML = `<option value="">Toutes les rubriques</option>${options(toutes)}<option value="${SANS_RUBRIQUE}">— Sans rubrique</option>`;
+  filtre.value = filtree === SANS_RUBRIQUE || toutes.includes(filtree) ? filtree : '';
+}
+
 function populateSelectors(){
+  updateRubriqueOptions();
   const catSel = $('#tx-categorie');
   const currentCat = catSel.value;
   catSel.innerHTML = store.categories.map(c => `<option value="${c.Nom}">${c.Icone||''} ${c.Nom}</option>`).join('') || '<option>Aucune catégorie</option>';
@@ -2536,7 +2600,8 @@ $('#tx-form').addEventListener('submit', async (e) => {
     sousCategorie: $('#tx-souscategorie').value, membre: $('#tx-membre').value,
     foyer: $('#tx-foyer').value, objectifId: $('#tx-objectif').value,
     montant: Number($('#tx-montant').value), description: $('#tx-desc').value,
-    commentaire: $('#tx-commentaire').value.trim(), dateRemise: $('#tx-date-remise').value
+    commentaire: $('#tx-commentaire').value.trim(), dateRemise: $('#tx-date-remise').value,
+    rubrique: $('#tx-rubrique').value
   };
   const submitBtn = e.submitter || $('#tx-form button[type="submit"]');
   if(submitBtn.disabled) return;
@@ -2547,8 +2612,8 @@ $('#tx-form').addEventListener('submit', async (e) => {
     const data = await api('addTransaction', payload);
     if(data && data.success){
       toast(payload.objectifId ? 'Transaction ajoutée, objectif mis à jour.' : 'Transaction ajoutée.');
-      // On garde la date, le type, la catégorie, la sous-catégorie, le foyer et la remise pour enchaîner les saisies.
-      const keep = ['#tx-date', '#tx-type', '#tx-categorie', '#tx-souscategorie', '#tx-foyer', '#tx-commentaire', '#tx-date-remise'].map(sel => [sel, $(sel).value]);
+      // On garde la date, le type, la catégorie, la sous-catégorie, le foyer, la rubrique et la remise pour enchaîner les saisies.
+      const keep = ['#tx-date', '#tx-type', '#tx-categorie', '#tx-souscategorie', '#tx-foyer', '#tx-rubrique', '#tx-commentaire', '#tx-date-remise'].map(sel => [sel, $(sel).value]);
       e.target.reset();
       keep.forEach(([sel, value]) => { $(sel).value = value; });
       await loadData();
@@ -2565,6 +2630,7 @@ $('#tx-form').addEventListener('submit', async (e) => {
 let txCurrentPage = 1;
 
 $('#tx-filter-foyer').addEventListener('change', () => { txCurrentPage = 1; renderTransactions(); });
+$('#tx-filter-rubrique').addEventListener('change', () => { txCurrentPage = 1; renderTransactions(); });
 $('#tx-filter-categorie').addEventListener('change', () => { updateSousCategorieFilterOptions(); txCurrentPage = 1; renderTransactions(); });
 $('#tx-filter-souscategorie').addEventListener('change', () => { txCurrentPage = 1; renderTransactions(); });
 $('#tx-filter-type').addEventListener('change', () => { txCurrentPage = 1; renderTransactions(); });
@@ -2587,6 +2653,7 @@ $('#tx-print-foyer').addEventListener('change', (e) => {
 });
 $('#tx-filter-reset').addEventListener('click', () => {
   $('#tx-filter-foyer').value = '';
+  $('#tx-filter-rubrique').value = '';
   $('#tx-filter-type').value = '';
   $('#tx-filter-categorie').value = '';
   $('#tx-filter-souscategorie').value = '';
@@ -2616,6 +2683,7 @@ function reportEscape(value){
 function getFilteredTransactions(){
   const filters = {
     foyer: $('#tx-filter-foyer').value,
+    rubrique: $('#tx-filter-rubrique').value,
     type: $('#tx-filter-type').value,
     categorie: $('#tx-filter-categorie').value,
     sousCategorie: $('#tx-filter-souscategorie').value,
@@ -2628,6 +2696,7 @@ function getFilteredTransactions(){
   const descQuery = foldText(filters.description);
   const rows = (store.transactions || [])
     .filter(t => !filters.foyer || t.Foyer === filters.foyer)
+    .filter(t => !filters.rubrique || rubriqueDe(t) === (filters.rubrique === SANS_RUBRIQUE ? '' : filters.rubrique))
     .filter(t => !filters.type || t.Type === filters.type)
     .filter(t => !filters.categorie || t.Categorie === filters.categorie)
     .filter(t => !filters.sousCategorie
@@ -2895,6 +2964,7 @@ function printTransactionReport(options = { mode:'' }){
     filters.sousCategorie === SANS_SOUS_CATEGORIE ? 'Sans sous-catégorie'
       : filters.sousCategorie ? `Sous-catégorie : ${iconOf(store.sousCategories, filters.sousCategorie)}${filters.sousCategorie}` : '',
     filters.foyer ? `Foyer : ${iconOf(store.foyers, filters.foyer)}${filters.foyer}` : 'Tous les foyers',
+    filters.rubrique === SANS_RUBRIQUE ? 'Sans rubrique' : filters.rubrique ? `Rubrique : ${rubriqueLabel(filters.rubrique)}` : '',
     filters.commentaire === SANS_COMMENTAIRE ? 'Sans commentaire'
       : filters.commentaire ? `Commentaire : ${selectedText('#tx-filter-commentaire')}` : '',
     filters.dateRemise === SANS_DATE_REMISE ? 'Sans date de remise'
@@ -2927,12 +2997,12 @@ function printTransactionReport(options = { mode:'' }){
   } else {
     const showFoyer = $('#tx-print-foyer').checked;
     let soldeCumulatif = 0;
-    const nCols = showFoyer ? 5 : 4;
+    const nCols = showFoyer ? 6 : 5; // colonnes avant Dépense, Revenu et Solde
     const body = lines.map(({ item:t, titre, sousTotal, rows }) => {
-      if(titre) return `<tr class="pr-group"><td colspan="${nCols + 4}">${reportEscape(titre)}</td></tr>`;
+      if(titre) return `<tr class="pr-group"><td colspan="${nCols + 3}">${reportEscape(titre)}</td></tr>`;
       if(sousTotal){
         const st = txTotals(rows);
-        return `<tr class="pr-sub"><td colspan="${nCols}">${reportEscape(sousTotal)} · ${plural(rows.length, 'mouvement')}</td><td class="num">${fmt(st.depenses)} Ar</td><td class="num">${fmt(st.revenus)} Ar</td><td class="num">${signedAmount(st.solde)}</td><td></td></tr>`;
+        return `<tr class="pr-sub"><td colspan="${nCols}">${reportEscape(sousTotal)} · ${plural(rows.length, 'mouvement')}</td><td class="num">${fmt(st.depenses)} Ar</td><td class="num">${fmt(st.revenus)} Ar</td><td class="num">${signedAmount(st.solde)}</td></tr>`;
       }
       const montant = Number(t.Montant || 0);
       const isRevenu = t.Type === 'Revenu';
@@ -2940,21 +3010,21 @@ function printTransactionReport(options = { mode:'' }){
       return `<tr>
         <td class="date">${dateFr(t.Date)}</td>
         ${showFoyer ? `<td class="nowrap">${reportEscape(t.Foyer ? iconOf(store.foyers, t.Foyer) + t.Foyer : '—')}</td>` : ''}
+        <td>${reportEscape(rubriqueDe(t) ? rubriqueLabel(rubriqueDe(t)) : '—')}</td>
         <td class="nowrap">${reportEscape(iconOf(store.categories, t.Categorie) + (t.Categorie || '—'))}</td>
         <td>${reportEscape(t.SousCategorie || '—')}</td>
         <td class="desc">${reportEscape(t.Description || '—')}${remiseInfo(t) ? `<div class="sub">${reportEscape(remiseInfo(t))}</div>` : ''}</td>
         <td class="num">${isRevenu ? amount(0) : amount(montant, 'expense')}</td>
         <td class="num">${isRevenu ? amount(montant, 'income') : amount(0)}</td>
         <td class="num solde ${soldeCumulatif < 0 ? 'negative' : ''}">${fmt(soldeCumulatif)} Ar</td>
-        <td class="stamp">${reportEscape(stampFr(t.Horodatage) || '—')}</td>
       </tr>`;
     }).join('');
     detail = `
     <div class="pr-section"><h2>Détail des mouvements</h2><span>${options.mode && options.mode !== 'date' ? 'Remises choisies d\'abord · solde cumulé dans l\'ordre imprimé' : 'Du plus ancien au plus récent · solde cumulé à partir de zéro'}</span></div>
     <table class="pr-table">
-      <thead><tr><th>Date</th>${showFoyer ? '<th>Foyer</th>' : ''}<th>Catégorie</th><th>Sous-catégorie</th><th>Description</th><th class="num">Dépense</th><th class="num">Revenu</th><th class="num">Solde</th><th>Date d'intégration</th></tr></thead>
+      <thead><tr><th>Date</th>${showFoyer ? '<th>Foyer</th>' : ''}<th>Rubrique</th><th>Catégorie</th><th>Sous-catégorie</th><th>Description</th><th class="num">Dépense</th><th class="num">Revenu</th><th class="num">Solde</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="${nCols}">Totaux de la période</td><td class="num expense">${fmt(depenses)} Ar</td><td class="num income">${fmt(revenus)} Ar</td><td class="num ${solde < 0 ? 'negative' : ''}">${fmt(solde)} Ar</td><td></td></tr>${pied(nCols + 4)}</tfoot>
+      <tfoot><tr><td colspan="${nCols}">Totaux de la période</td><td class="num expense">${fmt(depenses)} Ar</td><td class="num income">${fmt(revenus)} Ar</td><td class="num ${solde < 0 ? 'negative' : ''}">${fmt(solde)} Ar</td></tr>${pied(nCols + 3)}</tfoot>
     </table>`;
   }
 
@@ -2990,7 +3060,7 @@ function printTransactionReport(options = { mode:'' }){
   Promise.resolve(logo && logo.decode ? logo.decode().catch(() => {}) : null).then(() => window.print());
 }
 
-const TX_HEAD_DETAIL = '<tr><th>Date</th><th>Membre</th><th>Foyer</th><th>Catégorie</th><th>Sous-cat.</th><th>Description</th><th>Montant</th><th></th></tr>';
+const TX_HEAD_DETAIL = '<tr><th>Date</th><th>Membre</th><th>Foyer</th><th>Rubrique</th><th>Catégorie</th><th>Sous-cat.</th><th>Description</th><th>Montant</th><th></th></tr>';
 const TX_HEAD_REMISE = '<tr><th>Date de remise</th><th>Commentaire — remis par / remis à</th><th>Montant total</th></tr>';
 
 function renderTransactions(){
@@ -3064,6 +3134,7 @@ function renderTransactions(){
       <td class="mono" style="white-space:nowrap;"${t.Horodatage ? ` title="Saisie le ${stampFr(t.Horodatage)}"` : ''}>${dateFr(t.Date)}</td>
       <td>${t.Membre}</td>
       <td>${t.Foyer ? `<span class="tag">${t.Foyer}</span>` : ''}</td>
+      <td>${rubriqueDe(t) ? `<span class="tag">${reportEscape(rubriqueLabel(rubriqueDe(t)))}</span>` : ''}</td>
       <td><span class="tag">${t.Categorie}</span></td>
       <td>${t.SousCategorie||''}</td>
       <td>${t.Description||''}${t.ObjectifID ? ' 🏆' : ''}${remiseInfo(t) ? `<div class="tx-sub">${reportEscape(remiseInfo(t))}</div>` : ''}${photosButton(t, false)}</td>
@@ -3091,6 +3162,7 @@ function renderTransactions(){
       { key:'sousCategorie', label:'Sous-catégorie', type:'select', value:t.SousCategorie||'', options:[{value:'',label:'—'}].concat(sousCatOptions.map(s=>({value:s.Nom,label:s.Nom}))) },
       { key:'membre', label:'Membre', type:'select', value:t.Membre, options: store.membres.map(m=>({value:m.nom,label:m.nom})) },
       { key:'foyer', label:'Foyer', type:'select', value:t.Foyer||'', options:[{value:'',label:'—'}].concat((store.foyers||[]).map(f=>({value:f.Nom,label:f.Nom}))) },
+      { key:'rubrique', label:'Rubrique (événement)', type:'select', value:rubriqueDe(t), options:rubriqueChoix(rubriqueDe(t)) },
       { key:'objectifId', label:"Objectif d'épargne lié", type:'select', value:t.ObjectifID||'', options:[{value:'',label:'Aucun'}].concat((store.objectifs||[]).map(o=>({value:o.ID,label:o.Nom}))) },
       { key:'montant', label:'Montant (Ar)', type:'number', value:t.Montant },
       { key:'description', label:'Description', value:t.Description||'' },
@@ -3870,6 +3942,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'30/12/2026', motif:'Rubriques (événements)', description:"Chaque transaction peut être rattachée à une rubrique, c'est-à-dire un événement (Noël, mariage…). Les rubriques se créent, se renomment et se suppriment dans Réglages, comme les foyers ; renommer une rubrique met à jour les transactions déjà enregistrées. L'historique affiche une colonne Rubrique et un filtre. Dans le bilan imprimé, la colonne Rubrique remplace la date d'intégration.", version:'1.51' },
   { date:'30/12/2026', motif:'Téléphones plus anciens', description:"L'application s'ouvre maintenant aussi sur les téléphones dont le composant web n'est pas à jour (Android 9 par exemple), où elle restait bloquée sur l'écran d'accueil.", version:'1.50' },
   { date:'29/12/2026', motif:'Sous-totaux dans le bilan imprimé', description:"« Imprimer / PDF » ouvre une fenêtre où l'on choisit les sous-totaux : aucun, par date, par commentaire et date de remise, ou par commentaire. On coche ensuite les dates ou les remises voulues. Par date, le sous-total peut compter cette date seulement ou tout depuis le sous-total précédent. Par commentaire, les mouvements de chaque remise cochée sont imprimés ensemble, suivis de leur sous-total.", version:'1.49' },
   { date:'29/12/2026', motif:'Coller une capture d\'écran', description:"Dans la fenêtre des photos d'une remise, on peut maintenant coller une capture d'écran ou une photo copiée : Ctrl + V sur ordinateur, ou le bouton « Coller une capture » (aussi sur téléphone). L'image est réduite et enregistrée comme les autres photos.", version:'1.48' },
@@ -4121,8 +4194,69 @@ function renderReglages(){
     else logError('suppression foyer', new Error(data.message||'erreur'));
   }));
 
+  renderRubriques();
   renderErrorLog();
 }
+
+// Rubriques (événements), réglées comme les foyers.
+function renderRubriques(){
+  const rubriques = rubriqueNoms();
+  const nbTransactions = (nom) => (store.transactions || []).filter(t => rubriqueDe(t) === nom).length;
+  $('#rubriques-empty').style.display = rubriques.length ? 'none' : 'block';
+  $('#rubriques-list').innerHTML = rubriques.map(nom => `
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px dashed var(--border);">
+      <span>${reportEscape(rubriqueLabel(nom))}</span>
+      <span>
+        <button class="row-del rubrique-edit" data-nom="${reportEscape(nom)}" title="Modifier">${ICON_EDIT}</button>
+        <button class="row-del rubrique-del" data-nom="${reportEscape(nom)}" title="Supprimer">${ICON_DEL}</button>
+      </span>
+    </div>`).join('');
+
+  $$('.rubrique-edit').forEach(btn => btn.addEventListener('click', () => {
+    const nom = btn.dataset.nom;
+    const r = (store.rubriques || []).find(x => x.Nom === nom);
+    openGenericModal('Modifier la rubrique', [
+      { key:'newNom', label:'Nom', value:nom },
+      { key:'icone', label:'Icône', type:'icon', value: r && r.Icone ? r.Icone : '📌' }
+    ], async (v) => {
+      const newNom = String(v.newNom || '').trim() || nom;
+      const renomme = newNom !== nom;
+      if(renomme && rubriques.includes(newNom)){ toast('Cette rubrique existe déjà.'); return false; }
+      const nTx = renomme ? nbTransactions(nom) : 0;
+      const data = await api('updateRubrique', { nom, newNom, icone: v.icone });
+      if(data.success){ toast(renomme ? `Rubrique renommée — ${txUpdatedText(nTx)}.` : 'Rubrique mise à jour.'); await loadData(); renderReglages(); }
+      else logError('modification rubrique', new Error(data.message||data.error||'erreur'));
+    });
+  }));
+
+  $$('.rubrique-del').forEach(btn => btn.addEventListener('click', async () => {
+    const nom = btn.dataset.nom, n = nbTransactions(nom);
+    if(!confirm(`Supprimer la rubrique « ${nom} » ?${n ? `\n\nElle reste inscrite sur ${n} transaction${n > 1 ? 's' : ''}.` : ''}`)) return;
+    const data = await api('deleteRubrique', { nom });
+    if(data.success){ toast('Rubrique supprimée.'); await loadData(); renderReglages(); }
+    else logError('suppression rubrique', new Error(data.message||data.error||'erreur'));
+  }));
+}
+
+$('#rubrique-icone-btn').addEventListener('click', () => {
+  openIconPicker($('#rubrique-icone').value, (e) => { $('#rubrique-icone').value = e; $('#rubrique-icone-btn').textContent = e; });
+});
+
+$('#rubrique-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nom = $('#rubrique-nom').value.trim();
+  if(!nom) return;
+  if(rubriqueNoms().includes(nom)){ toast('Cette rubrique existe déjà.'); return; }
+  try{
+    const data = await api('addRubrique', { nom, icone: $('#rubrique-icone').value || '📌' });
+    if(data.success){
+      toast('Rubrique créée.'); e.target.reset();
+      $('#rubrique-icone').value = '📌'; $('#rubrique-icone-btn').textContent = '📌';
+      await loadData(); renderReglages();
+    }
+    else logError('ajout rubrique', new Error(data.message||data.error||'erreur'));
+  } catch(err){ logError('ajout rubrique', err); }
+});
 
 $('#foyer-icone-btn').addEventListener('click', () => {
   openIconPicker($('#foyer-icone').value, (e) => { $('#foyer-icone').value = e; $('#foyer-icone-btn').textContent = e; });
