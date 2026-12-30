@@ -182,6 +182,8 @@
   .budget-item:last-child{ margin-bottom:0; }
   .budget-item-top{ display:flex; justify-content:space-between; font-size:13.5px; margin-bottom:2px; }
 
+  .tx-membre-mini{ margin-left:auto; font-size:11px; color:var(--muted); opacity:.65; white-space:nowrap; }
+  .tx-membre-mini input{ width:104px; margin-left:4px; padding:3px 7px; border-radius:6px; border:1px solid var(--border); background:transparent; color:var(--muted); font-size:11px; text-overflow:ellipsis; cursor:not-allowed; }
   .form-row{ display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; align-items:end; margin-bottom:14px;}
 
   #toast{
@@ -682,7 +684,9 @@
       <h1 class="page-title">Transactions</h1>
       <p class="page-sub">Ajoute et suis chaque revenu ou dépense de la famille.</p>
       <div class="card" style="margin-bottom:18px;">
-        <div class="card-header"><h3>Ajouter une transaction</h3></div>
+        <div class="card-header" style="flex-wrap:wrap; row-gap:8px;"><h3>Ajouter une transaction</h3>
+          <label class="tx-membre-mini" title="Rempli automatiquement avec la personne connectée">Membre <input type="text" id="tx-membre" disabled></label>
+        </div>
         <form id="tx-form">
           <div class="form-row">
             <div class="field" style="margin:0;"><label>Date</label><input type="date" id="tx-date" required></div>
@@ -693,9 +697,8 @@
             <div class="field" style="margin:0;"><label>Sous-catégorie</label><select id="tx-souscategorie"><option value="">—</option></select></div>
           </div>
           <div class="form-row">
-            <div class="field" style="margin:0;"><label>Membre</label><select id="tx-membre"></select></div>
+            <div class="field" style="margin:0; grid-column:span 2;"><label for="tx-rubrique">Rubrique (événement)</label><select id="tx-rubrique"><option value="">—</option></select></div>
             <div class="field" style="margin:0;"><label>Foyer</label><select id="tx-foyer"><option value="">—</option></select></div>
-            <div class="field" style="margin:0;"><label for="tx-rubrique">Rubrique (événement)</label><select id="tx-rubrique"><option value="">—</option></select></div>
             <div class="field" style="margin:0;"><label>Montant (Ar)</label><input type="number" id="tx-montant" min="0" step="1" required></div>
           </div>
           <div class="form-row">
@@ -2185,13 +2188,8 @@ function populateSelectors(){
     session.nom = moi.nom;
     try{ localStorage.setItem('budget_session', JSON.stringify(session)); } catch(e){ /* stockage indisponible : le nouveau nom reste en mémoire */ }
   }
-  const memSel = $('#tx-membre');
-  if(roleOf() === 'admin' || roleOf() === 'superadmin'){
-    memSel.innerHTML = store.membres.map(m => `<option value="${m.nom}">${m.nom}</option>`).join('');
-  } else {
-    memSel.innerHTML = `<option value="${session.nom}">${session.nom}</option>`;
-    memSel.disabled = true;
-  }
+  // Une transaction est toujours saisie au nom de la personne connectée ; « Modifier » permet de choisir un autre membre.
+  $('#tx-membre').value = session.nom;
   updateSousCategorieOptions();
   catSel.addEventListener('change', updateSousCategorieOptions);
 
@@ -4006,6 +4004,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'30/12/2026', motif:'Champ Membre réduit', description:"Dans « Ajouter une transaction », le champ Membre est affiché en petit et grisé : il est rempli tout seul avec le nom de la personne connectée. Pour attribuer une transaction à un autre membre, il faut la modifier après l'ajout. La rubrique prend la place libérée, en plus large.", version:'1.53' },
   { date:'30/12/2026', motif:'Bilan imprimé par rubrique', description:"« Imprimer / PDF » propose un regroupement par rubrique, avec deux présentations : une ligne par rubrique (total des dépenses, total des revenus et solde), ou le détail des mouvements réunis par rubrique avec un sous-total pour chacune. Les mouvements sans rubrique sont réunis à la fin.", version:'1.52' },
   { date:'30/12/2026', motif:'Rubriques (événements)', description:"Chaque transaction peut être rattachée à une rubrique, c'est-à-dire un événement (Noël, mariage…). Les rubriques se créent, se renomment et se suppriment dans Réglages, comme les foyers ; renommer une rubrique met à jour les transactions déjà enregistrées. L'historique affiche une colonne Rubrique et un filtre. Dans le bilan imprimé, la colonne Rubrique remplace la date d'intégration.", version:'1.51' },
   { date:'30/12/2026', motif:'Téléphones plus anciens', description:"L'application s'ouvre maintenant aussi sur les téléphones dont le composant web n'est pas à jour (Android 9 par exemple), où elle restait bloquée sur l'écran d'accueil.", version:'1.50' },
