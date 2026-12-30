@@ -438,7 +438,9 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="print-modal-title" style="display:flex; flex-direction:column; max-width:480px;">
     <h3 id="print-modal-title" style="margin:0; flex-shrink:0;">Imprimer le bilan</h3>
     <p id="print-modal-sub" style="color:var(--muted); font-size:12.5px; margin:6px 0 14px; flex-shrink:0;"></p>
-    <div class="field" style="flex-shrink:0;"><label for="print-mode">Sous-totaux</label><select id="print-mode"></select></div>
+    <div class="field" style="flex-shrink:0;"><label for="print-group">Regroupement</label><select id="print-group"></select>
+      <p id="print-group-info" style="display:none; color:var(--muted); font-size:12.5px; margin:8px 0 0;"></p></div>
+    <div class="field" id="print-mode-field" style="flex-shrink:0;"><label for="print-mode">Sous-totaux</label><select id="print-mode"></select></div>
     <div id="print-options" style="display:none; flex-direction:column; flex:1 1 auto; min-height:0;">
       <div class="field" id="print-portee-field" style="flex-shrink:0;"><label for="print-portee">Chaque sous-total compte</label>
         <select id="print-portee">
@@ -2825,7 +2827,7 @@ const PRINT_MODES = {
   grouped: [['', 'Aucun sous-total'], ['date', 'Par date de remise'], ['commentaire', 'Par commentaire']],
 };
 // Choix gardés tant que l'application est ouverte, pour réimprimer sans tout recocher.
-const printChoice = { mode:'', portee:'seul', keys:{} };
+const printChoice = { group:'', mode:'', portee:'seul', keys:{} };
 let printSelection = null;
 
 // Les groupes possibles pour un sous-total, dans l'ordre d'impression : { key, label, items, rows }.
@@ -2887,6 +2889,29 @@ function printLines(selection, { mode, portee, keys }){
   return lines;
 }
 
+// Mouvements réunis par rubrique, par ordre alphabétique (« Sans rubrique » en dernier).
+function groupByRubrique(rows){
+  const map = new Map();
+  rows.forEach(t => {
+    const nom = rubriqueDe(t);
+    if(!map.has(nom)) map.set(nom, []);
+    map.get(nom).push(t);
+  });
+  return Array.from(map.entries())
+    .sort(([a], [b]) => (!a) - (!b) || a.localeCompare(b, 'fr', { sensitivity:'base' }))
+    .map(([nom, lignes]) => ({ nom, label: nom ? rubriqueLabel(nom) : 'Sans rubrique', rows:lignes }));
+}
+// Bilan détaillé par rubrique : chaque rubrique d'un seul tenant, avec son sous-total ; le solde repart de zéro à chacune.
+function rubriqueLines(groups){
+  const lines = [];
+  groups.forEach(g => {
+    lines.push({ titre:g.label, nouveauSolde:true });
+    g.rows.forEach(item => lines.push({ item }));
+    lines.push({ sousTotal:`Sous-total — ${g.label}`, rows:g.rows });
+  });
+  return lines;
+}
+
 function closePrintModal(){ $('#print-modal').classList.remove('show'); printSelection = null; }
 function printKeys(){ return printChoice.keys[printChoice.mode] || (printChoice.keys[printChoice.mode] = new Set()); }
 function updatePrintCount(){
@@ -2894,7 +2919,19 @@ function updatePrintCount(){
   $('#print-count').textContent = n ? sousTotauxText(n) : 'Coche où tu veux un sous-total';
 }
 function renderPrintChoices(){
-  const mode = printChoice.mode;
+  // Par rubrique, les sous-totaux sont ceux des rubriques : il n'y a rien d'autre à choisir.
+  const parRubrique = !!printChoice.group;
+  const mode = parRubrique ? '' : printChoice.mode;
+  $('#print-mode-field').style.display = parRubrique ? 'none' : '';
+  $('#print-group-info').style.display = parRubrique ? '' : 'none';
+  if(parRubrique){
+    const groups = groupByRubrique(printSelection.sorted);
+    const nRubriques = groups.filter(g => g.nom).length;
+    const sans = groups.find(g => !g.nom);
+    const forme = printChoice.group === 'rubrique' ? 'Une ligne par rubrique : dépenses, revenus et solde. ' : 'Les mouvements de chaque rubrique, puis son sous-total. ';
+    $('#print-group-info').textContent = forme + (!nRubriques ? "Aucun de ces mouvements n'a encore de rubrique : ils seront tous sous « Sans rubrique »."
+      : printPlural(nRubriques, 'rubrique') + (sans ? ` · ${printPlural(sans.rows.length, 'mouvement')} sans rubrique.` : '.'));
+  }
   $('#print-options').style.display = mode ? 'flex' : 'none';
   if(!mode) return;
   $('#print-portee-field').style.display = mode === 'date' ? '' : 'none';
@@ -2919,12 +2956,17 @@ function openPrintModal(){
   if(!modes.some(([v]) => v === printChoice.mode)) printChoice.mode = '';
   $('#print-mode').innerHTML = modes.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   $('#print-mode').value = printChoice.mode;
+  $('#print-group').innerHTML = [['', grouped ? 'Par commentaire et date de remise (comme l\'historique)' : 'Sans regroupement'],
+    ['rubrique', 'Par rubrique : totaux'], ['rubrique-detail', 'Par rubrique : détail']]
+    .map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  $('#print-group').value = printChoice.group;
   $('#print-portee').value = printChoice.portee;
   $('#print-modal-sub').textContent = `${printPlural(sorted.length, 'mouvement')}${grouped ? ` en ${printPlural(items.length, 'remise')}` : ''}, selon les filtres de l'historique.`;
   renderPrintChoices();
   $('#print-modal').classList.add('show');
   $('#print-go').focus();
 }
+$('#print-group').addEventListener('change', (e) => { printChoice.group = e.target.value; renderPrintChoices(); });
 $('#print-mode').addEventListener('change', (e) => { printChoice.mode = e.target.value; renderPrintChoices(); });
 $('#print-portee').addEventListener('change', (e) => { printChoice.portee = e.target.value; });
 [['#print-all', true], ['#print-none', false]].forEach(([sel, on]) => $(sel).addEventListener('click', () => {
@@ -2933,11 +2975,12 @@ $('#print-portee').addEventListener('change', (e) => { printChoice.portee = e.ta
 $('#print-cancel').addEventListener('click', closePrintModal);
 document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && $('#print-modal').classList.contains('show')) closePrintModal(); });
 $('#print-go').addEventListener('click', () => {
-  if(printChoice.mode && !$$('#print-choices input:checked').length){
+  if(!printChoice.group && printChoice.mode && !$$('#print-choices input:checked').length){
     toast('Coche au moins une ligne, ou choisis « Aucun sous-total ».');
     return;
   }
-  const options = { mode:printChoice.mode, portee:printChoice.portee, keys:new Set(printChoice.mode ? printKeys() : []) };
+  const { group, portee } = printChoice, mode = group ? '' : printChoice.mode;
+  const options = { group, mode, portee, keys:new Set(mode ? printKeys() : []) };
   closePrintModal();
   printTransactionReport(options);
 });
@@ -2947,12 +2990,14 @@ $('#print-go').addEventListener('click', () => {
 // Dans le même bloc que les totaux : le pied de page ne part jamais seul sur une page vide.
 const pied = (n) => `<tr class="pr-foot"><td colspan="${n}">Bilan généré depuis Excelltout — Budget familial</td></tr>`;
 
-function printTransactionReport(options = { mode:'' }){
+function printTransactionReport(options = { group:'', mode:'' }){
   const selection = getPrintSelection();
   if(!selection) return;
-  const { filters, sorted, grouped } = selection;
-  const lines = printLines(selection, options);
-  const nSousTotaux = lines.filter(l => l.sousTotal).length;
+  const { filters, sorted } = selection;
+  const grouped = selection.grouped && !options.group;
+  const rubriques = options.group ? groupByRubrique(sorted) : [];
+  const lines = options.group ? rubriqueLines(rubriques) : printLines(selection, options);
+  const nSousTotaux = options.group ? 0 : lines.filter(l => l.sousTotal).length;
   const { revenus, depenses, solde } = txTotals(sorted);
   const periodFrom = filters.dateFrom || dateOnly(sorted[0].Date);
   const periodTo = filters.dateTo || dateOnly(sorted[sorted.length - 1].Date);
@@ -2970,14 +3015,32 @@ function printTransactionReport(options = { mode:'' }){
     filters.dateRemise === SANS_DATE_REMISE ? 'Sans date de remise'
       : filters.dateRemise ? `Remis le ${dateFr(filters.dateRemise)}` : '',
     filters.description ? `Description contient « ${filters.description} »` : '',
-    grouped ? 'Regroupé par commentaire et date de remise' : '',
+    options.group ? 'Regroupé par rubrique' : grouped ? 'Regroupé par commentaire et date de remise' : '',
     nSousTotaux ? sousTotauxText(nSousTotaux) : '',
   ].filter(Boolean);
   const amount = (n, cls) => n ? `<span class="${cls}">${fmt(n)} Ar</span>` : '<span class="zero">0 Ar</span>';
   const plural = printPlural;
 
   let detail;
-  if(grouped){
+  if(options.group === 'rubrique'){
+    // Une ligne par rubrique : total des dépenses, total des revenus et solde.
+    detail = `
+    <div class="pr-section"><h2>Dépenses et revenus par rubrique</h2><span>${plural(rubriques.filter(g => g.nom).length, 'rubrique')}</span></div>
+    <table class="pr-table">
+      <thead><tr><th>Rubrique</th><th class="num">Mouvements</th><th class="num col-montant">Dépenses</th><th class="num col-montant">Revenus</th><th class="num col-montant">Solde</th></tr></thead>
+      <tbody>${rubriques.map(g => {
+        const tot = txTotals(g.rows);
+        return `<tr>
+        <td class="desc">${g.nom ? reportEscape(g.label) : '<span class="muted">Sans rubrique</span>'}</td>
+        <td class="num">${g.rows.length}</td>
+        <td class="num">${amount(tot.depenses, 'expense')}</td>
+        <td class="num">${amount(tot.revenus, 'income')}</td>
+        <td class="num solde ${tot.solde < 0 ? 'negative' : ''}">${signedAmount(tot.solde)}</td>
+      </tr>`;
+      }).join('')}</tbody>
+      <tfoot><tr><td>Totaux de la période</td><td class="num">${sorted.length}</td><td class="num expense">${fmt(depenses)} Ar</td><td class="num income">${fmt(revenus)} Ar</td><td class="num ${solde < 0 ? 'negative' : ''}">${signedAmount(solde)}</td></tr>${pied(5)}</tfoot>
+    </table>`;
+  } else if(grouped){
     // Vue regroupée : une ligne par commentaire et date de remise, sans le détail des mouvements.
     const groups = selection.items;
     const montantCls = (n) => n > 0 ? 'income' : n < 0 ? 'expense' : 'zero';
@@ -2998,7 +3061,8 @@ function printTransactionReport(options = { mode:'' }){
     const showFoyer = $('#tx-print-foyer').checked;
     let soldeCumulatif = 0;
     const nCols = showFoyer ? 6 : 5; // colonnes avant Dépense, Revenu et Solde
-    const body = lines.map(({ item:t, titre, sousTotal, rows }) => {
+    const body = lines.map(({ item:t, titre, sousTotal, rows, nouveauSolde }) => {
+      if(nouveauSolde) soldeCumulatif = 0;
       if(titre) return `<tr class="pr-group"><td colspan="${nCols + 3}">${reportEscape(titre)}</td></tr>`;
       if(sousTotal){
         const st = txTotals(rows);
@@ -3020,7 +3084,7 @@ function printTransactionReport(options = { mode:'' }){
       </tr>`;
     }).join('');
     detail = `
-    <div class="pr-section"><h2>Détail des mouvements</h2><span>${options.mode && options.mode !== 'date' ? 'Remises choisies d\'abord · solde cumulé dans l\'ordre imprimé' : 'Du plus ancien au plus récent · solde cumulé à partir de zéro'}</span></div>
+    <div class="pr-section"><h2>Détail des mouvements</h2><span>${options.group ? 'Regroupés par rubrique · solde cumulé dans chaque rubrique' : options.mode && options.mode !== 'date' ? 'Remises choisies d\'abord · solde cumulé dans l\'ordre imprimé' : 'Du plus ancien au plus récent · solde cumulé à partir de zéro'}</span></div>
     <table class="pr-table">
       <thead><tr><th>Date</th>${showFoyer ? '<th>Foyer</th>' : ''}<th>Rubrique</th><th>Catégorie</th><th>Sous-catégorie</th><th>Description</th><th class="num">Dépense</th><th class="num">Revenu</th><th class="num">Solde</th></tr></thead>
       <tbody>${body}</tbody>
@@ -3942,6 +4006,7 @@ function startVerseRotation(){
 
 /* ---------- Ticker des possibilités du mode démo ---------- */
 const VERSION_HISTORY = [
+  { date:'30/12/2026', motif:'Bilan imprimé par rubrique', description:"« Imprimer / PDF » propose un regroupement par rubrique, avec deux présentations : une ligne par rubrique (total des dépenses, total des revenus et solde), ou le détail des mouvements réunis par rubrique avec un sous-total pour chacune. Les mouvements sans rubrique sont réunis à la fin.", version:'1.52' },
   { date:'30/12/2026', motif:'Rubriques (événements)', description:"Chaque transaction peut être rattachée à une rubrique, c'est-à-dire un événement (Noël, mariage…). Les rubriques se créent, se renomment et se suppriment dans Réglages, comme les foyers ; renommer une rubrique met à jour les transactions déjà enregistrées. L'historique affiche une colonne Rubrique et un filtre. Dans le bilan imprimé, la colonne Rubrique remplace la date d'intégration.", version:'1.51' },
   { date:'30/12/2026', motif:'Téléphones plus anciens', description:"L'application s'ouvre maintenant aussi sur les téléphones dont le composant web n'est pas à jour (Android 9 par exemple), où elle restait bloquée sur l'écran d'accueil.", version:'1.50' },
   { date:'29/12/2026', motif:'Sous-totaux dans le bilan imprimé', description:"« Imprimer / PDF » ouvre une fenêtre où l'on choisit les sous-totaux : aucun, par date, par commentaire et date de remise, ou par commentaire. On coche ensuite les dates ou les remises voulues. Par date, le sous-total peut compter cette date seulement ou tout depuis le sous-total précédent. Par commentaire, les mouvements de chaque remise cochée sont imprimés ensemble, suivis de leur sous-total.", version:'1.49' },
